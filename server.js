@@ -590,6 +590,37 @@ async function handleApi(req, res, url) {
     return sendJson(res, 201, serializeCommunityRequest(request, user));
   }
 
+  if (req.method === "POST" && url.pathname === "/api/admin/communities") {
+    const user = requireAuth(req, res);
+    if (!user) return;
+    if (user.role !== "admin") return sendJson(res, 403, { error: "Only an institution administrator can create a community directly." });
+    const body = await readJson(req);
+    const slug = communitySlug(body.name);
+    const description = String(body.description || "").trim();
+    const intendedMembers = String(body.intendedMembers || "All verified members").trim();
+    if (slug.length < 3 || description.length < 15) {
+      return sendJson(res, 400, { error: "Enter a clear community name and a description of at least 15 characters." });
+    }
+    const communityExists = database.communities.some(community => community.name === `#${slug}` && (!community.organizationId || community.organizationId === user.organizationId));
+    if (communityExists) return sendJson(res, 409, { error: "This community already exists." });
+    const community = {
+      id: `${user.organizationId}-${slug}`,
+      organizationId: user.organizationId,
+      name: `#${slug}`,
+      kind: "discussion",
+      icon: "hash",
+      description,
+      intendedMembers,
+      approvedAt: new Date().toISOString(),
+      members: 1,
+      activeNow: 1,
+      color: "blue"
+    };
+    database.communities.push(community);
+    saveDatabase();
+    return sendJson(res, 201, community);
+  }
+
   const requestDecisionMatch = url.pathname.match(/^\/api\/admin\/community-requests\/([^/]+)$/);
   if (req.method === "PATCH" && requestDecisionMatch) {
     const user = requireAuth(req, res);
@@ -658,9 +689,28 @@ async function handleApi(req, res, url) {
     if (!user) return;
     const post = database.posts.find(item => item.id === upvoteMatch[1] && item.organizationId === user.organizationId);
     if (!post) return sendJson(res, 404, { error: "Post not found." });
+    if (post.communityId === COMPLAINT_COMMUNITY_ID) {
+      return sendJson(res, 400, { error: "The complaints channel is reserved for complaint review, not endorsements." });
+    }
     post.upvotes += 1;
     saveDatabase();
     return sendJson(res, 200, { id: post.id, upvotes: post.upvotes });
+  }
+
+  const openReportMatch = url.pathname.match(/^\/api\/admin\/reports\/([^/]+)\/open$/);
+  if (req.method === "POST" && openReportMatch) {
+    const user = requireAuth(req, res);
+    if (!user) return;
+    if (user.role !== "admin") return sendJson(res, 403, { error: "Administrator access is required." });
+    const post = database.posts.find(item => item.id === openReportMatch[1] && item.communityId === COMPLAINT_COMMUNITY_ID && item.organizationId === user.organizationId);
+    if (!post) return sendJson(res, 404, { error: "Complaint not found." });
+    if (!["Resolved", "Closed"].includes(post.status)) {
+      post.status = "Opened";
+      post.openedAt = new Date().toISOString();
+      post.openedBy = user.id;
+      saveDatabase();
+    }
+    return sendJson(res, 200, serializePost(post));
   }
 
   if (req.method === "GET" && url.pathname === "/api/admin/identities") {
@@ -692,7 +742,7 @@ async function handleApi(req, res, url) {
     if (!user) return;
     if (user.role !== "admin") return sendJson(res, 403, { error: "Administrator access is required." });
     const body = await readJson(req);
-    const allowed = ["Queued", "In Review", "Resolved", "Closed"];
+    const allowed = ["Queued", "Opened", "In Review", "Resolved", "Closed"];
     const post = database.posts.find(item => item.id === statusMatch[1] && item.communityId === COMPLAINT_COMMUNITY_ID && item.organizationId === user.organizationId);
     if (!post || !allowed.includes(body.status)) return sendJson(res, 400, { error: "Invalid report or status." });
     post.status = body.status;

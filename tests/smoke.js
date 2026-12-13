@@ -100,12 +100,31 @@ async function run() {
       body: JSON.stringify({ decision: "approve" })
     }, studentToken);
     if (forbiddenApproval.status !== 403) throw new Error("Student was able to approve a community request.");
+    const forbiddenDirectCommunity = await request("/api/admin/communities", {
+      method: "POST",
+      body: JSON.stringify({ name: "Unauthorized Group", description: "A student must not create this community directly." })
+    }, studentToken);
+    if (forbiddenDirectCommunity.status !== 403) throw new Error("Student was able to create a community directly.");
+    const complaintEndorsement = await request(`/api/posts/${report.id}/upvote`, { method: "POST" }, studentToken);
+    if (complaintEndorsement.status !== 400) throw new Error("Complaint channel accepted a social endorsement.");
 
     const adminLogin = await json(await request("/api/auth/demo", {
       method: "POST",
       body: JSON.stringify({ role: "admin", mode: "campus" })
     }));
     const adminToken = adminLogin.token;
+
+    const adminCreatedCommunity = await json(await request("/api/admin/communities", {
+      method: "POST",
+      body: JSON.stringify({
+        name: "Dean Notices",
+        description: "An official community for verified academic notices and guidance.",
+        intendedMembers: "All verified students and faculty"
+      })
+    }, adminToken));
+    if (adminCreatedCommunity.name !== "#dean-notices") {
+      throw new Error("Administrator could not create an approved community directly.");
+    }
 
     const approval = await json(await request(`/api/admin/community-requests/${communityRequest.id}`, {
       method: "PATCH",
@@ -123,6 +142,13 @@ async function run() {
     const identity = identities.find(item => item.postId === report.id);
     if (!identity || identity.email !== dashboard.user.email) {
       throw new Error("Admin identity mapping is missing.");
+    }
+
+    const opened = await json(await request(`/api/admin/reports/${report.id}/open`, {
+      method: "POST"
+    }, adminToken));
+    if (opened.status !== "Opened" || !opened.openedAt) {
+      throw new Error("Opening a complaint did not create the green opened state.");
     }
 
     const updated = await json(await request(`/api/admin/reports/${report.id}/status`, {
@@ -166,6 +192,8 @@ async function run() {
     console.log("✓ Student dashboard returns protected aliases");
     console.log("✓ Identity vault rejects member access");
     console.log("✓ Students request communities and administrators approve their creation");
+    console.log("✓ Administrators create approved communities while students remain request-only");
+    console.log("✓ Complaints stay complaint-only and turn opened after admin review");
     console.log("✓ Admin can review identities and update report status");
     console.log("✓ Director-only OS telemetry reports healthy system controls");
     console.log("✓ Subscription selection works for administrators");

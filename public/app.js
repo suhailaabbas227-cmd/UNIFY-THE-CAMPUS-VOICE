@@ -148,7 +148,7 @@ function landingPriceCard(name, price, period, description, features, popular = 
   </article>`;
 }
 
-function renderLanding() {
+function renderLegacyLanding() {
   const t = terms();
   app.className = "";
   app.innerHTML = `<div class="landing-page">
@@ -241,8 +241,79 @@ function renderLanding() {
   document.title = "UNIFY: THE CAMPUS VOICE";
 }
 
+function renderLanding() {
+  const t = terms();
+  app.className = "";
+  app.innerHTML = `<div class="landing-page simplified-landing">
+    <nav class="landing-nav simplified-nav" aria-label="Main navigation">
+      <button class="wordmark" type="button" data-scroll="top" aria-label="UNIFY home"><span class="wordmark-mark">U</span><strong>UNIFY</strong><span class="brand-subtitle">THE CAMPUS VOICE</span></button>
+      <div class="landing-actions">
+        <button class="button button-secondary" type="button" data-join-workspace>Member login</button>
+        <button class="button button-primary" type="button" data-create-workspace>Admin sign up</button>
+      </div>
+    </nav>
+
+    <main id="main-content" class="member-entry">
+      <section class="entry-intro" id="top" aria-labelledby="entry-title">
+        <p class="entry-context">Verified access for universities and workplaces</p>
+        <h1 id="entry-title">Verified campus communities for protected complaints, focused discussion, and accountable administration.</h1>
+        <div class="entry-actions">
+          <button class="button button-primary" type="button" data-join-workspace>Sign up or log in as a member</button>
+          <button class="button button-secondary" type="button" data-create-workspace>Create an institution workspace</button>
+        </div>
+      </section>
+
+      <section class="member-steps" aria-labelledby="member-steps-title">
+        <header class="steps-heading">
+          <span>Verified membership</span>
+          <h2 id="member-steps-title">Steps to become a member of a verified community</h2>
+          <p>Your institution creates the workspace. Members join without an individual subscription.</p>
+        </header>
+        <ol class="membership-flow">
+          <li>
+            <span class="flow-icon">${icon("profile-color")}</span>
+            <span class="flow-number">01</span>
+            <div><h3>Create a simple profile</h3><p>Enter your name and choose the institution workspace you belong to.</p></div>
+          </li>
+          <li>
+            <span class="flow-icon">${icon("email-color")}</span>
+            <span class="flow-number">02</span>
+            <div><h3>Use your official email</h3><p>Sign up with the university or workplace email domain registered by the administrator.</p></div>
+          </li>
+          <li>
+            <span class="flow-icon">${icon("verified-color")}</span>
+            <span class="flow-number">03</span>
+            <div><h3>Verify your email</h3><p>Enter the verification code. UNIFY then assigns a protected member alias.</p></div>
+          </li>
+          <li>
+            <span class="flow-icon">${icon("community-color")}</span>
+            <span class="flow-number">04</span>
+            <div><h3>Join an approved community</h3><p>Open existing communities or send a named request with a clear reason for administrator approval.</p></div>
+          </li>
+        </ol>
+        <div class="membership-actions">
+          <div><strong>Already part of an institution?</strong><span>Verify your official email and enter its approved communities.</span></div>
+          <button class="button button-primary" type="button" data-join-workspace>Verify member access</button>
+        </div>
+        <div class="membership-actions admin-action">
+          <div><strong>Setting up UNIFY for an institution?</strong><span>The verified administrator can create communities and review member requests.</span></div>
+          <button class="button button-secondary" type="button" data-create-workspace>Register as administrator</button>
+        </div>
+      </section>
+    </main>
+
+    <footer class="landing-footer simplified-footer">
+      <span>${wordmark(false)}</span>
+      <span>Members request new communities. Administrators approve or create them.</span>
+      <nav aria-label="Legal"><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms &amp; Conditions</a></nav>
+    </footer>
+  </div>`;
+  document.title = "UNIFY: THE CAMPUS VOICE";
+}
+
 function sidebarChannel(community) {
-  return `<button class="channel-button ${state.view === "channel" && state.selectedCommunity === community.id ? "active" : ""}" type="button" data-channel="${community.id}">${icon("hash")}<span>${escapeHtml(community.name.replace("#", ""))}</span>${community.id === "complaints-box" ? `<i class="unread" aria-hidden="true"></i>` : ""}</button>`;
+  const isComplaint = community.kind === "complaint";
+  return `<button class="channel-button ${isComplaint ? "complaint-channel" : ""} ${state.view === "channel" && state.selectedCommunity === community.id ? "active" : ""}" type="button" data-channel="${community.id}">${icon(isComplaint ? "shield" : "hash")}<span>${escapeHtml(community.name.replace("#", ""))}</span>${isComplaint ? `<i class="unread" aria-hidden="true"></i>` : ""}</button>`;
 }
 
 function workspacePlan(name, price, period, description) {
@@ -254,13 +325,20 @@ function identityFor(postId) {
   return state.identities.find(item => item.postId === postId);
 }
 
-function postCard(post) {
+function postCard(post, community) {
   const identity = state.data.user.role === "admin" ? identityFor(post.id) : null;
-  return `<article class="post-card" data-post-id="${post.id}">
+  const isComplaint = community.kind === "complaint";
+  const wasOpened = ["Opened", "Resolved", "Closed"].includes(post.status);
+  return `<article class="post-card ${isComplaint ? "complaint-card" : ""} ${isComplaint && wasOpened ? "complaint-opened" : ""}" data-post-id="${post.id}">
     <div class="post-head"><div class="alias-avatar">${escapeHtml(post.author.replaceAll(/[^A-Z]/gi, "").slice(0, 2).toUpperCase())}</div><div class="post-author"><strong>${escapeHtml(post.author)}</strong><span>Verified member · ${formatDate(post.createdAt)}</span></div><span class="ticket-id">${escapeHtml(post.ticketId || "#UN-PENDING")}</span></div>
     ${identity ? `<div class="real-identity-inline">${icon("eye")} <strong>${escapeHtml(identity.name)}</strong> · <span class="mono">${escapeHtml(identity.email)}</span></div>` : ""}
     <h3>${escapeHtml(post.title)}</h3><p>${escapeHtml(post.content)}</p>
-    <div class="post-footer"><button class="endorse-button" type="button" data-upvote="${post.id}">${icon("heart")}<span>${post.upvotes} endorse</span></button><span class="category-tag">${escapeHtml(post.category)}</span><span class="status-pill ${statusClass(post.status)}">${escapeHtml(post.status)}</span></div>
+    <div class="post-footer">
+      ${isComplaint ? `<span class="complaint-label">${icon("shield")} Protected complaint</span>` : `<button class="endorse-button" type="button" data-upvote="${post.id}">${icon("heart")}<span>${post.upvotes} endorse</span></button>`}
+      <span class="category-tag">${escapeHtml(post.category)}</span>
+      ${isComplaint && state.data.user.role === "admin" && !wasOpened ? `<button class="open-complaint-button" type="button" data-open-complaint="${post.id}">${icon("eye")} Open complaint</button>` : ""}
+      <span class="status-pill ${statusClass(post.status)}">${escapeHtml(post.status)}</span>
+    </div>
   </article>`;
 }
 
@@ -284,7 +362,7 @@ function renderChannelContent() {
   const posts = state.data.posts.filter(post => post.communityId === community.id);
   return `<div class="channel-intro"><div class="channel-icon">${icon(community.kind === "complaint" ? "shield" : "hash")}</div><div><h2>${escapeHtml(community.name)}</h2><p>${escapeHtml(community.description)}</p><span class="security-note">${icon(community.kind === "complaint" ? "lock" : "domain")} ${community.kind === "complaint" ? "Pseudonymous identities · director audit restricted" : `Verified ${escapeHtml(terms().domain)} members only`}</span></div></div>
     ${channelComposer(community)}
-    <div class="feed">${posts.length ? posts.map(postCard).join("") : `<article class="post-card"><h3>No threads yet</h3><p>Start the first verified conversation in this community.</p></article>`}</div>`;
+    <div class="feed">${posts.length ? posts.map(post => postCard(post, community)).join("") : `<article class="post-card"><h3>${community.kind === "complaint" ? "No complaints submitted" : "No discussions yet"}</h3><p>${community.kind === "complaint" ? "New protected complaints will appear in this queue." : "Start the first verified conversation in this community."}</p></article>`}</div>`;
 }
 
 function renderBillingContent() {
@@ -321,7 +399,15 @@ function renderRequestsContent() {
       <section class="request-history"><div class="panel-section-head"><h3>Your requests</h3><span>${state.communityRequests.length} total</span></div>${state.communityRequests.length ? state.communityRequests.map(request => `<article class="request-card"><div><span class="mono">${escapeHtml(request.proposedName)}</span><h3>${escapeHtml(request.reason)}</h3><p>Intended members: ${escapeHtml(request.intendedMembers)}</p></div><span class="request-status request-${request.status.toLowerCase()}">${escapeHtml(request.status)}</span></article>`).join("") : `<p class="empty-copy">You have not requested a community yet.</p>`}</section>
     </div>`;
   }
-  return `<div class="special-view"><header class="special-header"><span class="section-kicker">Institution governance</span><h1>Community approval queue.</h1><p>Review the member’s reason before creating a new institutional channel. Approved communities appear in the workspace automatically.</p></header>
+  return `<div class="special-view"><header class="special-header"><span class="section-kicker">Institution governance</span><h1>Create or approve communities.</h1><p>Administrators can create an official community directly. Student and employee proposals remain requests until an administrator approves them.</p></header>
+    <form id="admin-community-form" class="request-form admin-create-form">
+      <div class="panel-section-head"><h3>Create an approved community</h3><span>ADMIN ONLY</span></div>
+      <label>Community name<input name="name" required maxlength="50" placeholder="e.g. computer-science-society"></label>
+      <label>Description and purpose<textarea name="description" required minlength="15" maxlength="400" placeholder="Explain what this community is for and what members should discuss."></textarea></label>
+      <label>Who can participate?<input name="intendedMembers" maxlength="100" placeholder="e.g. CS students and faculty"></label>
+      <div class="request-policy">${icon("shield")} This creates an approved discussion community for this institution. The complaints channel remains reserved for complaints only.</div>
+      <button class="button button-primary" type="submit">Create approved community</button>
+    </form>
     <section class="request-history"><div class="panel-section-head"><h3>Pending review</h3><span>${pending.length} pending</span></div>${pending.length ? pending.map(request => `<article class="request-card admin-request"><div><span class="mono">${escapeHtml(request.proposedName)}</span><h3>${escapeHtml(request.reason)}</h3><p>Requested by ${escapeHtml(request.requesterAlias)} · ${escapeHtml(request.requesterEmail || "Verified member")}</p><p>Intended members: ${escapeHtml(request.intendedMembers)}</p></div><div class="request-actions"><button class="button button-secondary" type="button" data-request-decision="reject" data-request-id="${request.id}">Reject</button><button class="button button-primary" type="button" data-request-decision="approve" data-request-id="${request.id}">Approve & create</button></div></article>`).join("") : `<p class="empty-copy">No community requests are waiting.</p>`}</section>
     ${history.length ? `<section class="request-history"><div class="panel-section-head"><h3>Decision history</h3><span>${history.length} reviewed</span></div>${history.map(request => `<article class="request-card"><div><span class="mono">${escapeHtml(request.proposedName)}</span><h3>${escapeHtml(request.reason)}</h3></div><span class="request-status request-${request.status.toLowerCase()}">${escapeHtml(request.status)}</span></article>`).join("")}</section>` : ""}
   </div>`;
@@ -341,7 +427,7 @@ function renderDirectorPanel() {
     ${isAdmin ? `<span class="audit-badge">${icon("eye")} Admin Audit Access Logged</span>` : ""}
     <section class="panel-section">
       <div class="panel-section-head"><h3>${isAdmin ? "Protected Identity Audit" : "Identity Protection"}</h3><span>${isAdmin ? `${identities.length} visible` : "ACTIVE"}</span></div>
-      ${isAdmin ? `<div class="identity-list">${identities.map(item => `<article class="identity-row"><div class="identity-row-top"><span class="mono">${escapeHtml(item.alias)}</span><span class="ticket-id">${escapeHtml(item.ticketId || "")}</span></div><strong>${escapeHtml(item.name)}</strong><span class="mono">${escapeHtml(item.email)}</span><select data-status-post="${item.postId}" aria-label="Status for ${escapeHtml(item.title)}">${["Queued","In Review","Resolved","Closed"].map(status => `<option ${status === item.status ? "selected" : ""}>${status}</option>`).join("")}</select></article>`).join("")}</div>` : `<div class="privacy-visual"><span class="shield-ring">${icon("shield")}</span><h3>Identity Protected</h3><p>Peers receive your UNIFY alias. Real email access is restricted to logged director audits.</p></div>`}
+      ${isAdmin ? `<div class="identity-list">${identities.map(item => `<article class="identity-row"><div class="identity-row-top"><span class="mono">${escapeHtml(item.alias)}</span><span class="ticket-id">${escapeHtml(item.ticketId || "")}</span></div><strong>${escapeHtml(item.name)}</strong><span class="mono">${escapeHtml(item.email)}</span><select data-status-post="${item.postId}" aria-label="Status for ${escapeHtml(item.title)}">${["Queued","Opened","In Review","Resolved","Closed"].map(status => `<option ${status === item.status ? "selected" : ""}>${status}</option>`).join("")}</select></article>`).join("")}</div>` : `<div class="privacy-visual"><span class="shield-ring">${icon("shield")}</span><h3>Identity Protected</h3><p>Peers receive your UNIFY alias. Real email access is restricted to logged director audits.</p></div>`}
     </section>
     <section class="panel-section">
       <div class="panel-section-head"><h3>OS System Telemetry</h3><span>${isAdmin ? "LIVE" : "DIRECTOR ONLY"}</span></div>
@@ -361,7 +447,7 @@ function renderWorkspace() {
   const isAdmin = user.role === "admin";
   const pendingRequests = state.communityRequests.filter(request => request.status === "Pending").length;
   const community = communities.find(item => item.id === state.selectedCommunity) || communities[0];
-  const viewTitle = state.view === "billing" ? "Institutional Pricing" : state.view === "os" ? "OS Architecture" : state.view === "requests" ? (isAdmin ? "Community Requests" : "Request a Community") : community.name;
+  const viewTitle = state.view === "billing" ? "Institutional Pricing" : state.view === "os" ? "OS Architecture" : state.view === "requests" ? (isAdmin ? "Create / Approve Communities" : "Request a Community") : community.name;
   const viewCopy = state.view === "channel" ? `${formatNumber(community.members)} verified members · ${community.activeNow} active now` : "UNIFY institutional workspace";
   const content = state.view === "billing" ? renderBillingContent() : state.view === "os" ? renderOsContent() : state.view === "requests" ? renderRequestsContent() : renderChannelContent();
   app.className = "";
@@ -373,7 +459,7 @@ function renderWorkspace() {
       <nav class="channel-list">${communities.map(sidebarChannel).join("")}</nav>
       <span class="sidebar-label">Institution</span>
       <nav class="channel-list">
-        <button class="platform-button ${state.view === "requests" ? "active" : ""}" type="button" data-workspace-view="requests">${icon(isAdmin ? "eye" : "plus")}<span>${isAdmin ? "Community requests" : "Request a community"}</span>${isAdmin && pendingRequests ? `<b class="request-count">${pendingRequests}</b>` : ""}</button>
+        <button class="platform-button ${state.view === "requests" ? "active" : ""}" type="button" data-workspace-view="requests">${icon("plus")}<span>${isAdmin ? "Create / approve communities" : "Request a community"}</span>${isAdmin && pendingRequests ? `<b class="request-count">${pendingRequests}</b>` : ""}</button>
         ${isAdmin ? `<button class="platform-button ${state.view === "billing" ? "active" : ""}" type="button" data-workspace-view="billing">${icon("credit")}<span>Plans & billing</span></button>` : ""}
         <button class="platform-button ${state.view === "os" ? "active" : ""}" type="button" data-workspace-view="os">${icon("cpu")}<span>OS architecture</span></button>
         <button class="platform-button" type="button" data-home>${icon("chart")}<span>Executive landing</span></button>
@@ -384,7 +470,7 @@ function renderWorkspace() {
     </aside>
 
     <section class="workspace-center">
-      <header class="workspace-header"><button class="icon-button workspace-menu" type="button" data-menu aria-label="Open navigation">${icon("menu")}</button><div class="channel-heading"><h1>${escapeHtml(viewTitle)}</h1><p>${escapeHtml(viewCopy)}</p></div><div class="header-meta"><span class="encrypted-badge">${icon("lock")} ${user.role === "admin" ? `${escapeHtml(t.admin)} audit mode` : "Pseudonymous mode"}</span><span class="member-count mono">${escapeHtml(t.domain)}</span></div></header>
+      <header class="workspace-header"><button class="icon-button workspace-menu" type="button" data-menu aria-label="Open navigation">${icon("menu")}</button><div class="channel-heading"><h1>${escapeHtml(viewTitle)}</h1><p>${escapeHtml(viewCopy)}</p></div><div class="header-meta"><span class="encrypted-badge">${icon("lock")} ${user.role === "admin" ? `${escapeHtml(t.admin)} audit mode` : "Pseudonymous mode"}</span><span class="member-count mono">@${escapeHtml(organization.domains[0])}</span></div></header>
       <main id="main-content" class="workspace-content">${content}</main>
     </section>
     ${renderDirectorPanel()}
@@ -440,6 +526,7 @@ async function completeVerification(result) {
   await loadDashboard();
   await loadDirectorData();
   state.page = "workspace";
+  state.view = result.user.role === "admin" ? "requests" : "channel";
   joinDialog.close();
   resetAccessForms();
   render();
@@ -474,6 +561,24 @@ async function submitCommunityRequest(form) {
     state.communityRequests.unshift(request);
     form.reset();
     toast("Community request sent to your institution administrator.");
+    renderWorkspace();
+  } catch (error) {
+    toast(error.message, "error");
+    button.disabled = false;
+  }
+}
+
+async function submitAdminCommunity(form) {
+  const button = form.querySelector("button[type=submit]");
+  button.disabled = true;
+  try {
+    const community = await api("/api/admin/communities", {
+      method: "POST",
+      body: JSON.stringify(Object.fromEntries(new FormData(form)))
+    });
+    state.data.communities.push(community);
+    form.reset();
+    toast(`${community.name} created as an approved community.`);
     renderWorkspace();
   } catch (error) {
     toast(error.message, "error");
@@ -603,6 +708,23 @@ document.addEventListener("click", async event => {
     return;
   }
 
+  if (target.dataset.openComplaint) {
+    target.disabled = true;
+    try {
+      const updated = await api(`/api/admin/reports/${target.dataset.openComplaint}/open`, { method: "POST" });
+      const index = state.data.posts.findIndex(item => item.id === updated.id);
+      if (index >= 0) state.data.posts[index] = updated;
+      const identity = state.identities.find(item => item.postId === updated.id);
+      if (identity) identity.status = updated.status;
+      toast(`${updated.ticketId} opened by the administrator.`);
+      renderWorkspace();
+    } catch (error) {
+      toast(error.message, "error");
+      target.disabled = false;
+    }
+    return;
+  }
+
   if (target.dataset.upvote) {
     target.disabled = true;
     try {
@@ -639,6 +761,10 @@ document.addEventListener("submit", event => {
   if (event.target.id === "community-request-form") {
     event.preventDefault();
     submitCommunityRequest(event.target);
+  }
+  if (event.target.id === "admin-community-form") {
+    event.preventDefault();
+    submitAdminCommunity(event.target);
   }
 });
 

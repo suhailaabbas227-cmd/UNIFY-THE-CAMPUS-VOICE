@@ -49,6 +49,8 @@ The verification modal displays its prototype one-time code so the full flow can
 
 Verified students and employees cannot create communities directly. They submit a proposed channel name, reason, and intended participants through **Request a community**. The institution administrator receives the request in **Community requests** and can approve or reject it. Approval creates the new channel inside that institution only.
 
+Administrators also have a protected **Create approved community** form. This direct endpoint rejects ordinary member sessions, so students cannot bypass the request-and-approval workflow. The complaints channel remains complaint-only; when an administrator opens a complaint, its status changes to **Opened** and the interface marks it green.
+
 ### Create a university or workplace workspace
 
 Choose **Create institution workspace** in the pilot dialog, then enter the institution name, short code, and official email domain. UNIFY validates only the part after `@`, so university-specific local formats remain flexible. For example, `name.id.campuslocation@iqra.edu.pk` is accepted when the registered domain is `iqra.edu.pk`. The first verified institutional user becomes the workspace administrator.
