@@ -63,6 +63,8 @@ The separate `/api/admin/identities` and `/api/admin/telemetry` endpoints requir
 
 ## Operating Systems concepts
 
+These concepts are demonstrated by the server implementation and documented for the course presentation. They are intentionally kept out of the ordinary student and administrator dashboards so daily tasks remain simple.
+
 | Concept | UNIFY implementation |
 | --- | --- |
 | Process management | The Node.js server runs as an operating-system process serving concurrent requests. |

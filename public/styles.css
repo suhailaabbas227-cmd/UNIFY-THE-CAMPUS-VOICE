@@ -574,13 +574,6 @@ input:focus, textarea:focus, select:focus { border-color: var(--cobalt); box-sha
 .identity-row strong { margin-top: 5px; font-size: .73rem; }
 .identity-row span { color: var(--slate-500); font-size: .67rem; }
 .identity-row select { min-height: 32px; margin-top: 7px; font-size: .68rem; }
-.telemetry-grid { display: grid; gap: 7px; }
-.telemetry-item { display: grid; grid-template-columns: 31px 1fr auto; gap: 8px; align-items: center; padding: 9px; background: var(--navy); border-radius: 7px; }
-.telemetry-icon { width: 31px; height: 31px; display: grid; place-items: center; color: #60a5fa; background: var(--navy-2); border-radius: 6px; }
-.telemetry-icon svg { width: 15px; height: 15px; }
-.telemetry-copy strong { display: block; color: var(--white); font: 500 .63rem var(--mono); }
-.telemetry-copy span { display: block; margin-top: 2px; color: var(--slate-500); font: 400 .58rem var(--mono); }
-.telemetry-value { color: #5eead4; font: 500 .68rem var(--mono); }
 
 .special-view { padding-top: 12px; }
 .special-header { max-width: 720px; margin-bottom: 28px; }
@@ -593,12 +586,6 @@ input:focus, textarea:focus, select:focus { border-color: var(--cobalt); box-sha
 .workspace-plan .price { font-size: 1.75rem; }
 .workspace-plan p { min-height: 50px; margin: 10px 0 16px; font-size: .78rem; }
 .workspace-plan .button { margin-top: auto; }
-.os-grid { display: grid; grid-template-columns: repeat(2,1fr); gap: 10px; }
-.os-card { padding: 20px; background: var(--white); border: var(--border); border-radius: var(--radius-md); }
-.os-card .telemetry-icon { margin-bottom: 24px; }
-.os-card h3 { font-size: .95rem; }
-.os-card p { margin-top: 8px; font-size: .78rem; }
-.os-code { display: block; margin-top: 15px; padding: 8px; color: var(--teal); background: var(--teal-soft); border-radius: 6px; font: 400 .67rem var(--mono); }
 .request-form, .request-history { padding: 20px; background: var(--white); border: var(--border); border-radius: var(--radius-md); }
 .request-form { display: grid; gap: 13px; }
 .admin-create-form { margin-bottom: 13px; border-color: #bfdbfe; }
@@ -735,7 +722,7 @@ input:focus, textarea:focus, select:focus { border-color: var(--cobalt); box-sha
   .post-card h3, .post-card > p, .post-footer, .real-identity-inline { margin-left: 0; }
   .post-card h3 { margin-top: 14px; }
   .post-footer .status-pill { margin-left: 0; }
-  .field-row, .workspace-plans, .os-grid { grid-template-columns: 1fr; }
+  .field-row, .workspace-plans { grid-template-columns: 1fr; }
   .request-card, .admin-request { align-items: stretch; flex-direction: column; }
   .request-actions .button { flex: 1; }
   .director-panel { padding: 20px 13px; }

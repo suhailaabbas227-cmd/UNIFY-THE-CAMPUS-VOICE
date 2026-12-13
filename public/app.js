@@ -12,7 +12,6 @@ const state = {
   view: "channel",
   selectedCommunity: "complaints-box",
   identities: [],
-  telemetry: null,
   communityRequests: [],
   accessPath: "create",
   mobileMenuOpen: false
@@ -105,15 +104,9 @@ async function loadDashboard() {
 async function loadDirectorData() {
   if (state.data?.user.role !== "admin") {
     state.identities = [];
-    state.telemetry = null;
     return;
   }
-  const [identities, telemetry] = await Promise.all([
-    api("/api/admin/identities"),
-    api("/api/admin/telemetry")
-  ]);
-  state.identities = identities;
-  state.telemetry = telemetry;
+  state.identities = await api("/api/admin/identities");
 }
 
 async function loginDemo(role = "student") {
@@ -374,15 +367,6 @@ function renderBillingContent() {
   </div></div>`;
 }
 
-function renderOsContent() {
-  return `<div class="special-view"><header class="special-header"><span class="section-kicker">Operating Systems integration</span><h1>The server is part of the privacy model.</h1><p>UNIFY connects course concepts to real application behavior: access control, scheduling, process communication, memory, and persistence.</p></header><div class="os-grid">
-    <article class="os-card"><span class="telemetry-icon">${icon("key")}</span><h3>RBAC Access Control Matrix</h3><p>Every endpoint checks the session role before returning public aliases or protected identity fields.</p><code class="os-code">member → alias only<br>director → audited identity</code></article>
-    <article class="os-card"><span class="telemetry-icon">${icon("queue")}</span><h3>Asynchronous FIFO Priority Queue</h3><p>Reports can be accepted quickly, then triaged and processed independently by administrators.</p><code class="os-code">enqueue(report, priority)<br>dequeue() → review</code></article>
-    <article class="os-card"><span class="telemetry-icon">${icon("server")}</span><h3>IPC and Socket Isolation</h3><p>Browser and server processes communicate over HTTP. The server filters every JSON response at the boundary.</p><code class="os-code">client ↔ HTTP socket ↔ API</code></article>
-    <article class="os-card"><span class="telemetry-icon">${icon("cpu")}</span><h3>Concurrency and Worker Threads</h3><p>The event loop multiplexes requests while the runtime manages memory and delegates supported operations.</p><code class="os-code">event_loop: healthy<br>workers_active: 08</code></article>
-  </div></div>`;
-}
-
 function renderRequestsContent() {
   const isAdmin = state.data.user.role === "admin";
   const pending = state.communityRequests.filter(request => request.status === "Pending");
@@ -417,9 +401,8 @@ function renderDirectorPanel() {
   const t = terms();
   const isAdmin = state.data.user.role === "admin";
   const identities = state.identities.slice(0, 4);
-  const telemetry = state.telemetry;
   return `<aside class="director-panel" aria-label="Role and audit panel">
-    <div class="panel-title"><h2>Live Demonstration</h2><button class="icon-button" type="button" data-notifications aria-label="Notifications">${icon("bell")}</button></div>
+    <div class="panel-title"><h2>${isAdmin ? "Administrator tools" : "Member privacy"}</h2><button class="icon-button" type="button" data-notifications aria-label="Notifications">${icon("bell")}</button></div>
     <div class="role-switcher" aria-label="Demo role">
       <button type="button" class="${!isAdmin ? "active" : ""}" data-demo-role="student">${escapeHtml(t.member)} View</button>
       <button type="button" class="${isAdmin ? "active" : ""}" data-demo-role="admin">${escapeHtml(t.admin)} View</button>
@@ -428,15 +411,6 @@ function renderDirectorPanel() {
     <section class="panel-section">
       <div class="panel-section-head"><h3>${isAdmin ? "Protected Identity Audit" : "Identity Protection"}</h3><span>${isAdmin ? `${identities.length} visible` : "ACTIVE"}</span></div>
       ${isAdmin ? `<div class="identity-list">${identities.map(item => `<article class="identity-row"><div class="identity-row-top"><span class="mono">${escapeHtml(item.alias)}</span><span class="ticket-id">${escapeHtml(item.ticketId || "")}</span></div><strong>${escapeHtml(item.name)}</strong><span class="mono">${escapeHtml(item.email)}</span><select data-status-post="${item.postId}" aria-label="Status for ${escapeHtml(item.title)}">${["Queued","Opened","In Review","Resolved","Closed"].map(status => `<option ${status === item.status ? "selected" : ""}>${status}</option>`).join("")}</select></article>`).join("")}</div>` : `<div class="privacy-visual"><span class="shield-ring">${icon("shield")}</span><h3>Identity Protected</h3><p>Peers receive your UNIFY alias. Real email access is restricted to logged director audits.</p></div>`}
-    </section>
-    <section class="panel-section">
-      <div class="panel-section-head"><h3>OS System Telemetry</h3><span>${isAdmin ? "LIVE" : "DIRECTOR ONLY"}</span></div>
-      ${isAdmin && telemetry ? `<div class="telemetry-grid">
-        <div class="telemetry-item"><span class="telemetry-icon">${icon("key")}</span><div class="telemetry-copy"><strong>RBAC Access Matrix</strong><span>least privilege</span></div><span class="telemetry-value">${escapeHtml(telemetry.rbac.status)}</span></div>
-        <div class="telemetry-item"><span class="telemetry-icon">${icon("queue")}</span><div class="telemetry-copy"><strong>Async FIFO Queue</strong><span>priority scheduler</span></div><span class="telemetry-value">${String(telemetry.queue.depth).padStart(2,"0")} queued</span></div>
-        <div class="telemetry-item"><span class="telemetry-icon">${icon("server")}</span><div class="telemetry-copy"><strong>IPC Isolation</strong><span>channel boundary</span></div><span class="telemetry-value">${telemetry.ipc.channels} isolated</span></div>
-        <div class="telemetry-item"><span class="telemetry-icon">${icon("cpu")}</span><div class="telemetry-copy"><strong>Worker Threads</strong><span>runtime pool</span></div><span class="telemetry-value">${String(telemetry.workers.active).padStart(2,"0")} active</span></div>
-      </div>` : `<div class="telemetry-grid"><div class="telemetry-item"><span class="telemetry-icon">${icon("lock")}</span><div class="telemetry-copy"><strong>Telemetry Restricted</strong><span>switch to ${escapeHtml(t.admin)} View</span></div><span class="telemetry-value">LOCKED</span></div></div>`}
     </section>
   </aside>`;
 }
@@ -447,9 +421,9 @@ function renderWorkspace() {
   const isAdmin = user.role === "admin";
   const pendingRequests = state.communityRequests.filter(request => request.status === "Pending").length;
   const community = communities.find(item => item.id === state.selectedCommunity) || communities[0];
-  const viewTitle = state.view === "billing" ? "Institutional Pricing" : state.view === "os" ? "OS Architecture" : state.view === "requests" ? (isAdmin ? "Create / Approve Communities" : "Request a Community") : community.name;
+  const viewTitle = state.view === "billing" ? "Institutional Pricing" : state.view === "requests" ? (isAdmin ? "Create / Approve Communities" : "Request a Community") : community.name;
   const viewCopy = state.view === "channel" ? `${formatNumber(community.members)} verified members · ${community.activeNow} active now` : "UNIFY institutional workspace";
-  const content = state.view === "billing" ? renderBillingContent() : state.view === "os" ? renderOsContent() : state.view === "requests" ? renderRequestsContent() : renderChannelContent();
+  const content = state.view === "billing" ? renderBillingContent() : state.view === "requests" ? renderRequestsContent() : renderChannelContent();
   app.className = "";
   app.innerHTML = `<div class="workspace-app">
     <aside class="workspace-sidebar ${state.mobileMenuOpen ? "open" : ""}" aria-label="Workspace navigation">
@@ -461,8 +435,7 @@ function renderWorkspace() {
       <nav class="channel-list">
         <button class="platform-button ${state.view === "requests" ? "active" : ""}" type="button" data-workspace-view="requests">${icon("plus")}<span>${isAdmin ? "Create / approve communities" : "Request a community"}</span>${isAdmin && pendingRequests ? `<b class="request-count">${pendingRequests}</b>` : ""}</button>
         ${isAdmin ? `<button class="platform-button ${state.view === "billing" ? "active" : ""}" type="button" data-workspace-view="billing">${icon("credit")}<span>Plans & billing</span></button>` : ""}
-        <button class="platform-button ${state.view === "os" ? "active" : ""}" type="button" data-workspace-view="os">${icon("cpu")}<span>OS architecture</span></button>
-        <button class="platform-button" type="button" data-home>${icon("chart")}<span>Executive landing</span></button>
+        <button class="platform-button" type="button" data-home>${icon("chart")}<span>Home</span></button>
       </nav>
       <div class="sidebar-spacer"></div>
       ${isAdmin ? `<div class="pilot-card"><strong>${subscription.trialDaysLeft} days remain in institutional pilot</strong><span>Billing and renewal are managed by the organization.</span><div class="pilot-progress"><i></i></div></div>` : `<div class="pilot-card student-access-card"><strong>Institutional access active</strong><span>Covered by ${escapeHtml(organization.name)}. No individual payment required.</span>${icon("shield")}</div>`}
