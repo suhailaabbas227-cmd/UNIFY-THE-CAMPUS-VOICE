@@ -7,10 +7,10 @@
     <meta name="theme-color" content="#0F172A">
     <title>UNIFY: THE CAMPUS VOICE</title>
     <link rel="icon" type="image/png" href="/unify-logo.png">
-    <link rel="stylesheet" href="/styles.css?v=unify-10">
+    <link rel="stylesheet" href="/styles.css?v=unify-13">
   </head>
   <body>
-    <a class="skip-link" href="#main-content">Skip to content</a>
+    <a class="skip-link" href="#access-main">Skip to content</a>
 
     <svg class="svg-sprite" aria-hidden="true">
       <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 20 6v5c0 5.2-3.3 8.5-8 10-4.7-1.5-8-4.8-8-10V6z"/><path d="m8.5 12 2.2 2.2 4.8-5"/></symbol>
@@ -64,58 +64,69 @@
       <p>Establishing a protected workspace…</p>
     </div>
 
-    <dialog id="join-dialog" class="dialog">
-      <button class="icon-button dialog-close" type="button" data-close-dialog aria-label="Close"><svg><use href="#i-x"></use></svg></button>
-      <div class="modal-brand wordmark"><span class="wordmark-emblem" aria-hidden="true"></span><span class="wordmark-text"><strong>UNIFY</strong><span class="brand-subtitle">THE CAMPUS VOICE</span></span></div>
-      <span class="section-kicker">Verified access</span>
-      <h2 id="join-title">Start your campus pilot</h2>
-      <p id="join-description">Use a verified university email to enter a protected student workspace.</p>
-      <div class="access-switch" role="group" aria-label="Access action">
-        <button type="button" data-access-path="join">Join existing workspace</button>
-        <button type="button" class="active" data-access-path="create">Create institution workspace</button>
-      </div>
-      <div class="mode-switch mode-switch-modal" role="group" aria-label="Organization type">
-        <button type="button" class="active" data-modal-mode="campus">University Campus <span>@edu</span></button>
-        <button type="button" data-modal-mode="corporate">Corporate Workplace <span>@company</span></button>
-      </div>
-      <form id="join-form" class="join-form">
-        <div class="form-step" data-step="details">
-          <label>Full name<input name="name" autocomplete="name" required placeholder="Your full name"></label>
-          <label>Institutional email<input name="email" type="email" autocomplete="email" required placeholder="student@nu.edu.pk"></label>
-          <p class="form-note"><svg><use href="#i-shield"></use></svg><span id="domain-note">Campus demo domain: <strong>@nu.edu.pk</strong></span></p>
-          <button class="button button-primary button-wide" type="submit">Send verification code</button>
-        </div>
-        <div class="form-step" data-step="verify" hidden>
-          <div class="code-sent"><svg><use href="#i-check"></use></svg><span id="verification-message">Code sent.</span></div>
-          <label>Six-digit code<input name="code" inputmode="numeric" maxlength="6" placeholder="000000"></label>
-          <p class="demo-code">Prototype code <strong id="demo-code">482913</strong></p>
-          <button class="button button-primary button-wide" type="submit">Verify institutional access</button>
-        </div>
-        <p id="form-error" class="form-error" role="alert"></p>
-      </form>
-      <form id="organization-form" class="join-form">
-        <div class="form-step" data-org-step="details">
-          <div class="two-fields">
-            <label>Institution name<input name="name" required placeholder="Iqra University"></label>
-            <label>Short code<input name="shortName" required maxlength="5" placeholder="IU"></label>
+    <div id="access-page" class="access-page" hidden>
+      <main id="access-main" class="access-layout">
+        <div class="logo-stage">
+          <div class="logo-orbit">
+            <img src="/unify-logo.png" width="422" height="453" alt="UNIFY: The Campus Voice">
           </div>
-          <label>Official email domain<input name="domain" required placeholder="iqra.edu.pk"></label>
-          <p class="form-note"><svg><use href="#i-domain"></use></svg><span>Enter only the domain. UNIFY accepts any email format before <strong>@</strong>, such as <strong>name.id.campuslocation@iqra.edu.pk</strong>.</span></p>
-          <label>Workspace administrator name<input name="adminName" required placeholder="Director or dean name"></label>
-          <label>Administrator institutional email<input name="adminEmail" type="email" required placeholder="name.id.campuslocation@iqra.edu.pk"></label>
-          <button class="button button-primary button-wide" type="submit">Create workspace &amp; verify domain</button>
+          <button type="button" class="logo-motion-button" data-logo-motion>Pause logo motion</button>
         </div>
-        <div class="form-step" data-org-step="verify" hidden>
-          <div class="code-sent"><svg><use href="#i-check"></use></svg><span id="org-verification-message">Workspace reserved. Code sent.</span></div>
-          <label>Six-digit administrator code<input name="code" inputmode="numeric" maxlength="6" placeholder="000000"></label>
-          <p class="demo-code">Prototype code <strong id="org-demo-code">482913</strong></p>
-          <button class="button button-primary button-wide" type="submit">Verify &amp; launch workspace</button>
-        </div>
-        <p id="org-form-error" class="form-error" role="alert"></p>
-      </form>
-    </dialog>
+
+        <section class="access-panel" aria-labelledby="join-title">
+          <div class="access-switch" role="group" aria-label="Account access">
+            <button type="button" class="active" data-access-path="join" aria-pressed="true" aria-controls="join-form">Log in</button>
+            <button type="button" data-access-path="create" aria-pressed="false" aria-controls="organization-form">Admin sign up</button>
+          </div>
+          <h1 id="join-title" tabindex="-1">Log in to UNIFY</h1>
+          <p id="join-description">Use your institutional email to join or return to your workspace.</p>
+          <div class="mode-switch access-mode" role="group" aria-label="Organization type">
+            <button type="button" class="active" data-access-mode="campus" aria-pressed="true">University</button>
+            <button type="button" data-access-mode="corporate" aria-pressed="false">Workplace</button>
+          </div>
+          <form id="join-form" class="join-form" aria-labelledby="join-title">
+            <div class="form-step" data-step="details">
+              <label>Full name<input name="name" autocomplete="name" required placeholder="Your full name"></label>
+              <label>Institutional email<input name="email" type="email" autocomplete="email" required placeholder="student@nu.edu.pk"></label>
+              <p class="form-note"><svg><use href="#i-shield"></use></svg><span id="domain-note">Campus demo domain: <strong>@nu.edu.pk</strong></span></p>
+              <button class="button button-primary button-wide" type="submit">Send verification code</button>
+            </div>
+            <div class="form-step" data-step="verify" hidden>
+              <div class="code-sent"><svg><use href="#i-check"></use></svg><span id="verification-message">Code sent.</span></div>
+              <label>Six-digit code<input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000"></label>
+              <p class="demo-code">Prototype code <strong id="demo-code">482913</strong></p>
+              <button class="button button-primary button-wide" type="submit">Verify institutional access</button>
+            </div>
+            <p id="form-error" class="form-error" role="alert"></p>
+          </form>
+          <form id="organization-form" class="join-form" aria-labelledby="join-title" hidden>
+            <div class="form-step" data-org-step="details">
+              <div class="two-fields">
+                <label>Institution name<input name="name" required placeholder="Iqra University"></label>
+                <label>Short code<input name="shortName" required maxlength="5" placeholder="IU"></label>
+              </div>
+              <label>Official email domain<input name="domain" required placeholder="iqra.edu.pk"></label>
+              <p class="form-note"><svg aria-hidden="true"><use href="#i-domain"></use></svg><span>Enter the part after <strong>@</strong> in your institutional email.</span></p>
+              <label>Workspace administrator name<input name="adminName" required placeholder="Director or dean name"></label>
+              <label>Administrator institutional email<input name="adminEmail" type="email" required placeholder="name.id.campuslocation@iqra.edu.pk"></label>
+              <button class="button button-primary button-wide" type="submit">Create workspace &amp; verify domain</button>
+            </div>
+            <div class="form-step" data-org-step="verify" hidden>
+              <div class="code-sent"><svg><use href="#i-check"></use></svg><span id="org-verification-message">Workspace reserved. Code sent.</span></div>
+              <label>Six-digit administrator code<input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000"></label>
+              <p class="demo-code">Prototype code <strong id="org-demo-code">482913</strong></p>
+              <button class="button button-primary button-wide" type="submit">Verify &amp; launch workspace</button>
+            </div>
+            <p id="org-form-error" class="form-error" role="alert"></p>
+          </form>
+        </section>
+      </main>
+      <footer class="access-footer">
+        <nav aria-label="Legal"><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms &amp; Conditions</a></nav>
+      </footer>
+    </div>
 
     <div id="toast-region" class="toast-region" aria-live="polite"></div>
-    <script src="/app.js?v=unify-9" defer></script>
+    <script src="/app.js?v=unify-11" defer></script>
   </body>
 </html>

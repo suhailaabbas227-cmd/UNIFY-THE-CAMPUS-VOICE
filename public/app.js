@@ -1,5 +1,7 @@
 const app = document.querySelector("#app");
-const joinDialog = document.querySelector("#join-dialog");
+const accessPage = document.querySelector("#access-page");
+const accessHeading = document.querySelector("#join-title");
+const skipLink = document.querySelector(".skip-link");
 const joinForm = document.querySelector("#join-form");
 const organizationForm = document.querySelector("#organization-form");
 const toastRegion = document.querySelector("#toast-region");
@@ -13,7 +15,7 @@ const state = {
   selectedCommunity: "complaints-box",
   identities: [],
   communityRequests: [],
-  accessPath: "create",
+  accessPath: "join",
   mobileMenuOpen: false
 };
 
@@ -123,187 +125,11 @@ async function loginDemo(role = "student") {
   render();
 }
 
-function modeSwitcher() {
-  return `<div class="mode-switch" role="group" aria-label="Organization type">
-    <button type="button" class="${state.mode === "campus" ? "active" : ""}" data-mode="campus">University Campus <span>@edu</span></button>
-    <button type="button" class="${state.mode === "corporate" ? "active" : ""}" data-mode="corporate">Corporate Workplace <span>@company</span></button>
-  </div>`;
-}
-
-function landingPriceCard(name, price, period, description, features, popular = false) {
-  return `<article class="price-card ${popular ? "popular" : ""}">
-    ${popular ? `<span class="popular-label">Most popular</span>` : ""}
-    <h3>${name}</h3>
-    <div class="price">${price}<small>${period}</small></div>
-    <p>${description}</p>
-    <ul class="feature-list">${features.map(feature => `<li>${icon("check")}<span>${feature}</span></li>`).join("")}</ul>
-    <button class="button ${popular ? "button-primary" : "button-secondary"}" type="button" data-create-workspace>${name === "30-Day Free Pilot" ? "Admin: start free pilot" : "Request institutional quote"}</button>
-  </article>`;
-}
-
-function renderLegacyLanding() {
-  const t = terms();
-  app.className = "";
-  app.innerHTML = `<div class="landing-page">
-    <nav class="landing-nav" aria-label="Main navigation">
-      <button class="brand-home" type="button" data-scroll="top" aria-label="UNIFY home">${wordmark()}</button>
-      <div class="landing-links">
-        <button type="button" data-scroll="how-it-works">How It Works</button>
-        <button type="button" data-scroll="os-architecture">OS Architecture</button>
-        <button type="button" data-scroll="pricing">Institutional Pricing</button>
-      </div>
-      <div class="landing-actions">
-        <button class="button button-secondary" type="button" data-join-workspace>Student / Employee Login</button>
-        <button class="button button-primary" type="button" data-create-workspace>Admin: Start Free Pilot</button>
-      </div>
-    </nav>
-
-    <main id="main-content">
-      <section class="hero" id="top">
-        <div class="hero-inner">
-          ${modeSwitcher()}
-          <div class="hero-grid">
-            <div class="hero-copy">
-              <span class="section-kicker">${escapeHtml(t.mode)} intelligence layer</span>
-              <h1>Verified Voices.<br><span class="accent">Protected Identities.</span><br>Zero Administrative Noise.</h1>
-              <p>UNIFY creates domain-locked, pseudonymous communities where every ${t.memberLower} is verified, every identity is protected, and every concern reaches the right ${t.adminLower} without demanding another meeting.</p>
-              <div class="hero-actions">
-                <button class="button button-primary" type="button" data-create-workspace>Admin: Start 30-Day Pilot</button>
-                <button class="button button-secondary" type="button" data-launch-demo="student">Explore ${escapeHtml(t.member)} Workspace</button>
-              </div>
-              <div class="hero-proof"><span>${icon("domain")} Domain-locked access</span><span>${icon("shield")} Pseudonymous by default</span><span>${icon("clock")} Asynchronous review</span></div>
-            </div>
-            <div class="preview-window" aria-label="Illustrative UNIFY complaint preview">
-              <div class="preview-bar"><i class="preview-dot"></i><i class="preview-dot"></i><i class="preview-dot"></i><span class="preview-domain">verified ${escapeHtml(t.domain)}</span></div>
-              <div class="preview-channel"><strong>#complaints-box</strong><span class="encrypted-badge">${icon("lock")} Identity encrypted</span></div>
-              <article class="preview-thread">
-                <div class="preview-author"><div class="alias-avatar">CO</div><div><strong>${state.mode === "campus" ? "@CrimsonOwl_89" : "@TealFox_63"}</strong><span>Verified ${escapeHtml(t.memberLower)} · 8 min ago</span></div><span class="ticket-id">#UN-1042</span></div>
-                <h3>${state.mode === "campus" ? "Library access hours are inconsistent" : "Payroll policy response times are unclear"}</h3>
-                <p>${state.mode === "campus" ? "The second-floor reading room has closed before the published time. Could operations confirm the schedule with evening staff?" : "The updated reimbursement policy does not specify an approval window. Could HR publish the expected response time?"}</p>
-                <div class="preview-thread-footer"><span class="endorse">${icon("heart")} 84 endorsements</span><span class="category-tag">${state.mode === "campus" ? "Facilities" : "Policy"}</span><span class="status-pill status-in-review">In Review</span></div>
-              </article>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section class="trust-row" aria-label="Platform assurances"><div class="trust-inner"><strong>Built for institutional accountability—not public social media.</strong><span class="trust-signal">${icon("shield")} Protected identity boundary</span><span class="trust-signal">${icon("key")} Role-based admin access</span><span class="trust-signal">${icon("server")} Auditable server process</span></div></section>
-
-      <section class="landing-section" id="how-it-works">
-        <div class="section-inner">
-          <div class="section-heading"><span class="section-kicker">One trusted path from voice to action</span><h2>Four controls. No anonymous outsiders. No administrative chaos.</h2><p>The flow verifies institutional membership without making a member’s real identity public to peers.</p></div>
-          <div class="steps-grid">
-            <article class="step-card"><div class="step-top"><span class="step-icon">${icon("domain")}</span><span class="step-index">01 / VERIFY</span></div><h3>Domain Verification</h3><p>Only authenticated ${escapeHtml(t.domain)} email addresses can enter this ${escapeHtml(t.collective)} workspace.</p><span class="step-code">${escapeHtml(t.email)} → verified</span></article>
-            <article class="step-card"><div class="step-top"><span class="step-icon">${icon("key")}</span><span class="step-index">02 / PROTECT</span></div><h3>Automatic Pseudonym Assignment</h3><p>The server generates a persistent cryptographic-style nickname. Peers never receive the real email.</p><span class="step-code">@CrimsonOwl_89</span></article>
-            <article class="step-card"><div class="step-top"><span class="step-icon">${icon("hash")}</span><span class="step-index">03 / STRUCTURE</span></div><h3>Structured Communities</h3><p>Concerns and discussion stay organized in focused channels instead of disappearing into direct messages.</p><span class="step-code">#complaints-box</span></article>
-            <article class="step-card"><div class="step-top"><span class="step-icon">${icon("clock")}</span><span class="step-index">04 / REVIEW</span></div><h3>Asynchronous ${escapeHtml(t.admin)} Review</h3><p>Leadership works through a prioritized queue on its own schedule. Identity audits are restricted and logged.</p><span class="step-code">queue → review → resolved</span></article>
-          </div>
-        </div>
-      </section>
-
-      <section class="landing-section architecture-section" id="os-architecture">
-        <div class="section-inner">
-          <div class="section-heading"><span class="section-kicker">Operating Systems architecture</span><h2>A privacy promise enforced at the server boundary.</h2><p>UNIFY translates core OS concepts—process isolation, scheduling, IPC, and access control—into a practical institutional communication system.</p></div>
-          <div class="architecture-grid">
-            <article class="arch-card">${icon("key")}<span class="mono">RBAC / ACL</span><h3>Access Control Matrix</h3><p>Member and director processes receive only the data fields their role permits.</p></article>
-            <article class="arch-card">${icon("queue")}<span class="mono">FIFO + PRIORITY</span><h3>Asynchronous Message Queue</h3><p>Reports enter an ordered review queue without blocking the member’s session.</p></article>
-            <article class="arch-card">${icon("server")}<span class="mono">IPC / SOCKETS</span><h3>Isolated Communication</h3><p>Browser and server exchange filtered JSON messages over HTTP sockets.</p></article>
-            <article class="arch-card">${icon("cpu")}<span class="mono">THREAD POOL</span><h3>Concurrent Work</h3><p>The event loop and worker pool keep independent user requests responsive.</p></article>
-          </div>
-          <div class="terminal-strip"><div class="terminal-item"><span>rbac.matrix</span><strong>ENFORCED</strong></div><div class="terminal-item"><span>queue.strategy</span><strong>ASYNC_FIFO</strong></div><div class="terminal-item"><span>ipc.isolation</span><strong>4 CHANNELS</strong></div><div class="terminal-item"><span>workers.active</span><strong>08 NOMINAL</strong></div></div>
-        </div>
-      </section>
-
-      <section class="landing-section alt" id="pricing">
-        <div class="section-inner">
-          <div class="section-heading"><span class="section-kicker">Institutional B2B pricing</span><h2>Paid by the organization. Free for every verified voice.</h2><p>Start with one complete month, validate participation and response quality, then select the institutional term that fits your cycle.</p></div>
-          <div class="pricing-grid">
-            ${landingPriceCard("30-Day Free Pilot", "$0", " / 1 month", "A complete campus or office trial before any institutional commitment.", ["Unlimited verified users", "All protected communities", "Director audit controls"])}
-            ${landingPriceCard("Monthly Flexible", "Custom", " / month", "Flexible monthly billing for teams validating a new governance channel.", ["Month-to-month license", "Email-domain onboarding", "Core compliance logs"])}
-            ${landingPriceCard("6-Month Semester Plan", "Preferred", " / 6 months", "A discounted semi-annual license aligned with a semester or operating cycle.", ["Everything in Monthly", "Priority onboarding", "Semester impact report"], true)}
-            ${landingPriceCard("12-Month Annual Enterprise", "Best value", " / year", "Annual institutional coverage with leadership reporting and response assurance.", ["Priority SLA", "Extended compliance logs", "Annual governance review"])}
-          </div>
-          <p class="pricing-note">Illustrative packaging for course evaluation. Final institutional pricing requires customer discovery and compliance scoping.</p>
-        </div>
-      </section>
-
-      <section class="landing-cta"><div class="cta-panel"><div><span class="section-kicker">A quieter administration starts here</span><h2>Give verified people a safer channel—and leadership a queue it can actually manage.</h2><p>Administrators fund the workspace. Verified ${escapeHtml(t.memberLower)} accounts join without an individual subscription.</p></div><button class="button button-primary" type="button" data-launch-demo="admin">Explore ${escapeHtml(t.admin)} Demo</button></div></section>
-    </main>
-    <footer class="landing-footer">${wordmark()}<span>Verified Voices. Protected Identities. Zero Administrative Noise.</span><span class="mono">CLIENT–SERVER PROTOTYPE / 2026</span></footer>
-  </div>`;
-  document.title = "UNIFY: THE CAMPUS VOICE";
-}
-
 function renderLanding() {
-  const t = terms();
-  app.className = "";
-  app.innerHTML = `<div class="landing-page simplified-landing">
-    <nav class="landing-nav simplified-nav" aria-label="Main navigation">
-      <button class="brand-home" type="button" data-scroll="top" aria-label="UNIFY home">${wordmark()}</button>
-      <div class="landing-actions">
-        <button class="button button-secondary" type="button" data-join-workspace>Member login</button>
-        <button class="button button-primary" type="button" data-create-workspace>Admin sign up</button>
-      </div>
-    </nav>
-
-    <main id="main-content" class="member-entry">
-      <section class="entry-intro" id="top" aria-labelledby="entry-title">
-        <div>
-          <p class="entry-context">Verified access for universities and workplaces</p>
-          <h1 id="entry-title">Verified campus communities for protected complaints, focused discussion, and accountable administration.</h1>
-          <div class="entry-actions">
-            <button class="button button-primary" type="button" data-join-workspace>Sign up or log in as a member</button>
-            <button class="button button-secondary" type="button" data-create-workspace>Create an institution workspace</button>
-          </div>
-        </div>
-        <img class="entry-logo" src="/unify-logo.png" width="422" height="453" alt="UNIFY: The Campus Voice">
-      </section>
-
-      <section class="member-steps" aria-labelledby="member-steps-title">
-        <header class="steps-heading">
-          <span>Verified membership</span>
-          <h2 id="member-steps-title">Steps to become a member of a verified community</h2>
-          <p>Your institution creates the workspace. Members join without an individual subscription.</p>
-        </header>
-        <ol class="membership-flow">
-          <li>
-            <span class="flow-icon">${icon("profile-color")}</span>
-            <span class="flow-number">01</span>
-            <div><h3>Create a simple profile</h3><p>Enter your name and choose the institution workspace you belong to.</p></div>
-          </li>
-          <li>
-            <span class="flow-icon">${icon("email-color")}</span>
-            <span class="flow-number">02</span>
-            <div><h3>Use your official email</h3><p>Sign up with the university or workplace email domain registered by the administrator.</p></div>
-          </li>
-          <li>
-            <span class="flow-icon">${icon("verified-color")}</span>
-            <span class="flow-number">03</span>
-            <div><h3>Verify your email</h3><p>Enter the verification code. UNIFY then assigns a protected member alias.</p></div>
-          </li>
-          <li>
-            <span class="flow-icon">${icon("community-color")}</span>
-            <span class="flow-number">04</span>
-            <div><h3>Join an approved community</h3><p>Open existing communities or send a named request with a clear reason for administrator approval.</p></div>
-          </li>
-        </ol>
-        <div class="membership-actions">
-          <div><strong>Already part of an institution?</strong><span>Verify your official email and enter its approved communities.</span></div>
-          <button class="button button-primary" type="button" data-join-workspace>Verify member access</button>
-        </div>
-        <div class="membership-actions admin-action">
-          <div><strong>Setting up UNIFY for an institution?</strong><span>The verified administrator can create communities and review member requests.</span></div>
-          <button class="button button-secondary" type="button" data-create-workspace>Register as administrator</button>
-        </div>
-      </section>
-    </main>
-
-    <footer class="landing-footer simplified-footer">
-      ${wordmark()}
-      <span>Members request new communities. Administrators approve or create them.</span>
-      <nav aria-label="Legal"><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms &amp; Conditions</a></nav>
-    </footer>
-  </div>`;
+  app.hidden = true;
+  accessPage.hidden = false;
+  skipLink.href = "#access-main";
+  updateAccessMode();
   document.title = "UNIFY: THE CAMPUS VOICE";
 }
 
@@ -427,6 +253,9 @@ function renderWorkspace() {
   const viewTitle = state.view === "billing" ? "Institutional Pricing" : state.view === "requests" ? (isAdmin ? "Create / Approve Communities" : "Request a Community") : community.name;
   const viewCopy = state.view === "channel" ? `${formatNumber(community.members)} verified members · ${community.activeNow} active now` : "UNIFY institutional workspace";
   const content = state.view === "billing" ? renderBillingContent() : state.view === "requests" ? renderRequestsContent() : renderChannelContent();
+  accessPage.hidden = true;
+  app.hidden = false;
+  skipLink.href = "#main-content";
   app.className = "";
   app.innerHTML = `<div class="workspace-app">
     <aside class="workspace-sidebar ${state.mobileMenuOpen ? "open" : ""}" aria-label="Workspace navigation">
@@ -460,22 +289,27 @@ function render() {
 }
 
 function updateAccessPath() {
-  const t = terms();
   const creating = state.accessPath === "create";
-  document.querySelectorAll("[data-access-path]").forEach(button => button.classList.toggle("active", button.dataset.accessPath === state.accessPath));
+  accessPage.querySelectorAll("[data-access-path]").forEach(button => {
+    const selected = button.dataset.accessPath === state.accessPath;
+    button.classList.toggle("active", selected);
+    button.setAttribute("aria-pressed", String(selected));
+  });
   joinForm.hidden = creating;
   organizationForm.hidden = !creating;
-  document.querySelector("#join-title").textContent = creating
-    ? `Create your ${state.mode === "campus" ? "university" : "workplace"} workspace`
-    : `Join your ${state.mode === "campus" ? "campus" : "workplace"} workspace`;
+  accessHeading.textContent = creating ? "Create your workspace" : "Log in to UNIFY";
   document.querySelector("#join-description").textContent = creating
-    ? "Register the institution name and its official domain. UNIFY will lock the community to email addresses ending in that exact domain."
-    : `Use a verified ${state.mode === "campus" ? "university" : "company"} email to enter a protected ${t.memberLower} workspace.`;
+    ? `Register your ${state.mode === "campus" ? "university" : "workplace"} and verify its official email domain.`
+    : "Use your institutional email to join or return to your workspace.";
 }
 
-function updateModalMode() {
+function updateAccessMode() {
   const t = terms();
-  document.querySelectorAll("[data-modal-mode]").forEach(button => button.classList.toggle("active", button.dataset.modalMode === state.mode));
+  accessPage.querySelectorAll("[data-access-mode]").forEach(button => {
+    const selected = button.dataset.accessMode === state.mode;
+    button.classList.toggle("active", selected);
+    button.setAttribute("aria-pressed", String(selected));
+  });
   document.querySelector("#domain-note").innerHTML = `${state.mode === "campus" ? "Campus" : "Workplace"} demo domain: <strong>${escapeHtml(t.domain)}</strong>`;
   joinForm.elements.email.placeholder = t.email;
   organizationForm.elements.name.placeholder = state.mode === "campus" ? "Iqra University" : "Acme Corporation";
@@ -503,9 +337,9 @@ async function completeVerification(result) {
   await loadDirectorData();
   state.page = "workspace";
   state.view = result.user.role === "admin" ? "requests" : "channel";
-  joinDialog.close();
   resetAccessForms();
   render();
+  window.scrollTo({ top: 0 });
   toast(`Verified. Your protected UNIFY identity is ${result.user.alias}.`);
 }
 
@@ -566,60 +400,22 @@ document.addEventListener("click", async event => {
   const target = event.target.closest("button, a");
   if (!target) return;
 
-  if (target.dataset.scroll) {
-    document.getElementById(target.dataset.scroll)?.scrollIntoView({ behavior: "smooth" });
+  if (target.hasAttribute("data-logo-motion")) {
+    const paused = target.closest(".logo-stage").classList.toggle("motion-paused");
+    target.textContent = paused ? "Resume logo motion" : "Pause logo motion";
     return;
   }
 
-  if (target.dataset.mode) {
-    state.mode = target.dataset.mode;
+  if (target.dataset.accessMode) {
+    state.mode = target.dataset.accessMode;
     sessionStorage.setItem("unifyMode", state.mode);
-    renderLanding();
-    return;
-  }
-
-  if (target.dataset.modalMode) {
-    state.mode = target.dataset.modalMode;
-    sessionStorage.setItem("unifyMode", state.mode);
-    updateModalMode();
+    updateAccessMode();
     return;
   }
 
   if (target.dataset.accessPath) {
     state.accessPath = target.dataset.accessPath;
     updateAccessPath();
-    return;
-  }
-
-  if (target.hasAttribute("data-join-workspace")) {
-    state.accessPath = "join";
-    updateModalMode();
-    joinDialog.showModal();
-    return;
-  }
-
-  if (target.hasAttribute("data-create-workspace") || target.hasAttribute("data-open-join")) {
-    state.accessPath = "create";
-    updateModalMode();
-    joinDialog.showModal();
-    return;
-  }
-
-  if (target.hasAttribute("data-close-dialog")) {
-    joinDialog.close();
-    return;
-  }
-
-  if (target.hasAttribute("data-launch-demo")) {
-    target.disabled = true;
-    try {
-      const role = target.dataset.launchDemo === "admin" ? "admin" : "student";
-      await loginDemo(role);
-      toast(`${role === "admin" ? terms().admin : terms().member} workspace demo launched.`);
-    } catch (error) {
-      toast(error.message, "error");
-      target.disabled = false;
-    }
     return;
   }
 
@@ -656,6 +452,7 @@ document.addEventListener("click", async event => {
     state.mobileMenuOpen = false;
     renderLanding();
     window.scrollTo({ top: 0 });
+    accessHeading.focus({ preventScroll: true });
     return;
   }
 
@@ -764,6 +561,8 @@ document.addEventListener("change", async event => {
 
 joinForm.addEventListener("submit", async event => {
   event.preventDefault();
+  const button = event.submitter;
+  if (button) button.disabled = true;
   const errorBox = document.querySelector("#form-error");
   const detailsStep = joinForm.querySelector('[data-step="details"]');
   const verifyStep = joinForm.querySelector('[data-step="verify"]');
@@ -776,7 +575,7 @@ joinForm.addEventListener("submit", async event => {
       document.querySelector("#demo-code").textContent = result.demoCode;
       detailsStep.hidden = true;
       verifyStep.hidden = false;
-      verifyStep.querySelector("input").focus();
+      if (!joinForm.hidden) verifyStep.querySelector("input").focus();
     } else {
       const values = Object.fromEntries(new FormData(joinForm));
       const result = await api("/api/auth/verify", { method: "POST", body: JSON.stringify(values) });
@@ -784,11 +583,15 @@ joinForm.addEventListener("submit", async event => {
     }
   } catch (error) {
     errorBox.textContent = error.message;
+  } finally {
+    if (button) button.disabled = false;
   }
 });
 
 organizationForm.addEventListener("submit", async event => {
   event.preventDefault();
+  const button = event.submitter;
+  if (button) button.disabled = true;
   const errorBox = document.querySelector("#org-form-error");
   const detailsStep = organizationForm.querySelector('[data-org-step="details"]');
   const verifyStep = organizationForm.querySelector('[data-org-step="verify"]');
@@ -804,7 +607,7 @@ organizationForm.addEventListener("submit", async event => {
       document.querySelector("#org-demo-code").textContent = result.demoCode;
       detailsStep.hidden = true;
       verifyStep.hidden = false;
-      verifyStep.querySelector("input").focus();
+      if (!organizationForm.hidden) verifyStep.querySelector("input").focus();
     } else {
       const result = await api("/api/auth/verify", {
         method: "POST",
@@ -814,12 +617,9 @@ organizationForm.addEventListener("submit", async event => {
     }
   } catch (error) {
     errorBox.textContent = error.message;
+  } finally {
+    if (button) button.disabled = false;
   }
-});
-
-joinDialog.addEventListener("click", event => {
-  const bounds = joinDialog.getBoundingClientRect();
-  if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) joinDialog.close();
 });
 
 async function initialize() {

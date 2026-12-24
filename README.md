@@ -24,14 +24,12 @@ npm test
 
 ## Demonstration paths
 
-The executive landing page supports two modes:
+The access page supports two organization types:
 
 - **University Campus:** `@nu.edu.pk`, with Student and Dean terminology.
 - **Corporate Workplace:** `@acme.com`, with Employee and HR Director terminology.
 
-Choose **Launch Workspace Demo** to enter the three-zone workspace. The right panel switches between the ordinary member experience and the director/admin experience.
-
-Students and employees use **Student / Employee Login** and join an institution that has already been created and funded by its administrator. They do not start a trial, select a plan, or pay individually. The workspace shows an “Institutional access active” confirmation instead of billing controls.
+Students and employees use **Log in** and verify an institutional email to enter an existing workspace. Individual access is covered by the institution. In the workspace, use the member and director views to demonstrate each role.
 
 The director view demonstrates:
 
@@ -43,7 +41,7 @@ The director view demonstrates:
 - IPC channel isolation; and
 - active worker-thread telemetry.
 
-The verification modal displays its prototype one-time code so the full flow can be demonstrated without an email provider.
+The access form displays the prototype verification code so the full flow can be demonstrated without an email provider.
 
 ### Admin-approved community creation
 
@@ -53,7 +51,7 @@ Administrators also have a protected **Create approved community** form. This di
 
 ### Create a university or workplace workspace
 
-Choose **Create institution workspace** in the pilot dialog, then enter the institution name, short code, and official email domain. UNIFY validates only the part after `@`, so university-specific local formats remain flexible. For example, `name.id.campuslocation@iqra.edu.pk` is accepted when the registered domain is `iqra.edu.pk`. The first verified institutional user becomes the workspace administrator.
+Choose **Admin sign up**, then enter the institution name, short code, and official email domain. UNIFY validates only the part after `@`, so university-specific local formats remain flexible. For example, `name.id.campuslocation@iqra.edu.pk` is accepted when the registered domain is `iqra.edu.pk`. The first verified institutional user becomes the workspace administrator.
 
 ## Privacy boundary
 
