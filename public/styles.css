@@ -70,7 +70,7 @@ svg { width: 1.25rem; height: 1.25rem; fill: none; stroke: currentColor; stroke-
 .app-loading { min-height: 100vh; display: grid; place-content: center; justify-items: center; gap: 12px; }
 .loading-logo { width: 132px; height: auto; border-radius: var(--radius-md); }
 .brand-home { display: inline-flex; align-items: center; padding: 0; text-align: left; text-decoration: none; background: none; border: 0; cursor: pointer; }
-.wordmark { display: inline-flex; align-items: center; gap: 9px; color: var(--navy); font-family: var(--heading); white-space: nowrap; }
+.wordmark { display: inline-flex; align-items: center; gap: 9px; color: #1a355a; font-family: var(--heading); white-space: nowrap; }
 .wordmark-emblem {
   width: 38px;
   height: 30px;
@@ -81,9 +81,8 @@ svg { width: 1.25rem; height: 1.25rem; fill: none; stroke: currentColor; stroke-
 }
 .wordmark-text { display: grid; gap: 3px; }
 .wordmark-text strong { font-size: 1.15rem; font-weight: 800; line-height: 1; letter-spacing: .11em; }
-.brand-subtitle { color: var(--slate-600); font-size: .6rem; font-weight: 700; line-height: 1.1; letter-spacing: .06em; }
-.workspace-brand .wordmark { color: var(--white); }
-.workspace-brand .brand-subtitle { color: var(--slate-300); }
+.brand-subtitle { color: #109689; font-size: .6rem; font-weight: 700; line-height: 1.1; letter-spacing: .06em; }
+.workspace-brand .wordmark { padding: 4px 8px; background: #faf9f9; border-radius: 7px; }
 .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
 .section-kicker {
   display: block;
