@@ -52,8 +52,8 @@ function icon(name) {
   return `<svg aria-hidden="true"><use href="#i-${name}"></use></svg>`;
 }
 
-function wordmark(onDark = false) {
-  return `<span class="wordmark ${onDark ? "on-dark" : ""}"><span class="wordmark-mark">U</span><strong>UNIFY</strong><span class="brand-subtitle">THE CAMPUS VOICE</span></span>`;
+function wordmark() {
+  return `<span class="wordmark"><span class="wordmark-emblem" aria-hidden="true"></span><span class="wordmark-text"><strong>UNIFY</strong><span class="brand-subtitle">THE CAMPUS VOICE</span></span></span>`;
 }
 
 function escapeHtml(value = "") {
@@ -146,7 +146,7 @@ function renderLegacyLanding() {
   app.className = "";
   app.innerHTML = `<div class="landing-page">
     <nav class="landing-nav" aria-label="Main navigation">
-      <button class="wordmark" type="button" data-scroll="top" aria-label="UNIFY home"><span class="wordmark-mark">U</span><strong>UNIFY</strong><span class="brand-subtitle">THE CAMPUS VOICE</span></button>
+      <button class="brand-home" type="button" data-scroll="top" aria-label="UNIFY home">${wordmark()}</button>
       <div class="landing-links">
         <button type="button" data-scroll="how-it-works">How It Works</button>
         <button type="button" data-scroll="os-architecture">OS Architecture</button>
@@ -229,7 +229,7 @@ function renderLegacyLanding() {
 
       <section class="landing-cta"><div class="cta-panel"><div><span class="section-kicker">A quieter administration starts here</span><h2>Give verified people a safer channel—and leadership a queue it can actually manage.</h2><p>Administrators fund the workspace. Verified ${escapeHtml(t.memberLower)} accounts join without an individual subscription.</p></div><button class="button button-primary" type="button" data-launch-demo="admin">Explore ${escapeHtml(t.admin)} Demo</button></div></section>
     </main>
-    <footer class="landing-footer"><span>${wordmark(false)}</span><span>Verified Voices. Protected Identities. Zero Administrative Noise.</span><span class="mono">CLIENT–SERVER PROTOTYPE / 2026</span></footer>
+    <footer class="landing-footer">${wordmark()}<span>Verified Voices. Protected Identities. Zero Administrative Noise.</span><span class="mono">CLIENT–SERVER PROTOTYPE / 2026</span></footer>
   </div>`;
   document.title = "UNIFY: THE CAMPUS VOICE";
 }
@@ -239,7 +239,7 @@ function renderLanding() {
   app.className = "";
   app.innerHTML = `<div class="landing-page simplified-landing">
     <nav class="landing-nav simplified-nav" aria-label="Main navigation">
-      <button class="wordmark" type="button" data-scroll="top" aria-label="UNIFY home"><span class="wordmark-mark">U</span><strong>UNIFY</strong><span class="brand-subtitle">THE CAMPUS VOICE</span></button>
+      <button class="brand-home" type="button" data-scroll="top" aria-label="UNIFY home">${wordmark()}</button>
       <div class="landing-actions">
         <button class="button button-secondary" type="button" data-join-workspace>Member login</button>
         <button class="button button-primary" type="button" data-create-workspace>Admin sign up</button>
@@ -248,12 +248,15 @@ function renderLanding() {
 
     <main id="main-content" class="member-entry">
       <section class="entry-intro" id="top" aria-labelledby="entry-title">
-        <p class="entry-context">Verified access for universities and workplaces</p>
-        <h1 id="entry-title">Verified campus communities for protected complaints, focused discussion, and accountable administration.</h1>
-        <div class="entry-actions">
-          <button class="button button-primary" type="button" data-join-workspace>Sign up or log in as a member</button>
-          <button class="button button-secondary" type="button" data-create-workspace>Create an institution workspace</button>
+        <div>
+          <p class="entry-context">Verified access for universities and workplaces</p>
+          <h1 id="entry-title">Verified campus communities for protected complaints, focused discussion, and accountable administration.</h1>
+          <div class="entry-actions">
+            <button class="button button-primary" type="button" data-join-workspace>Sign up or log in as a member</button>
+            <button class="button button-secondary" type="button" data-create-workspace>Create an institution workspace</button>
+          </div>
         </div>
+        <img class="entry-logo" src="/unify-logo.png" width="422" height="453" alt="UNIFY: The Campus Voice">
       </section>
 
       <section class="member-steps" aria-labelledby="member-steps-title">
@@ -296,7 +299,7 @@ function renderLanding() {
     </main>
 
     <footer class="landing-footer simplified-footer">
-      <span>${wordmark(false)}</span>
+      ${wordmark()}
       <span>Members request new communities. Administrators approve or create them.</span>
       <nav aria-label="Legal"><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms &amp; Conditions</a></nav>
     </footer>
@@ -427,7 +430,7 @@ function renderWorkspace() {
   app.className = "";
   app.innerHTML = `<div class="workspace-app">
     <aside class="workspace-sidebar ${state.mobileMenuOpen ? "open" : ""}" aria-label="Workspace navigation">
-      <div class="workspace-brand">${wordmark(true)}<button class="icon-button" type="button" data-menu aria-label="Close navigation">${icon("x")}</button></div>
+      <div class="workspace-brand">${wordmark()}<button class="icon-button" type="button" data-menu aria-label="Close navigation">${icon("x")}</button></div>
       <div class="workspace-org"><strong>${escapeHtml(organization.name)}</strong><span class="domain-badge">${icon("domain")} Verified Domain: @${escapeHtml(organization.domains[0])}</span></div>
       <span class="sidebar-label">Communities</span>
       <nav class="channel-list">${communities.map(sidebarChannel).join("")}</nav>

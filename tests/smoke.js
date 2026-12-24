@@ -55,6 +55,15 @@ async function run() {
     const health = await json(await request("/api/health"));
     if (!health.ok) throw new Error("Health check failed.");
 
+    const logo = await request("/unify-logo.png");
+    if (!logo.ok || logo.headers.get("content-type") !== "image/png") {
+      throw new Error("The UNIFY logo must be served as an image.");
+    }
+    const logoBytes = Buffer.from(await logo.arrayBuffer());
+    if (!logoBytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) {
+      throw new Error("The UNIFY logo response is not a PNG.");
+    }
+
     const studentLogin = await json(await request("/api/auth/demo", {
       method: "POST",
       body: JSON.stringify({ role: "student", mode: "campus" })
@@ -188,7 +197,7 @@ async function run() {
       throw new Error("Custom institution-domain onboarding failed.");
     }
 
-    console.log("✓ Server health and static API are available");
+    console.log("✓ Server health and the static logo are available");
     console.log("✓ Student dashboard returns protected aliases");
     console.log("✓ Identity vault rejects member access");
     console.log("✓ Students request communities and administrators approve their creation");

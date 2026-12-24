@@ -68,38 +68,22 @@ svg { width: 1.25rem; height: 1.25rem; fill: none; stroke: currentColor; stroke-
 .skip-link:focus { transform: translateY(0); }
 
 .app-loading { min-height: 100vh; display: grid; place-content: center; justify-items: center; gap: 12px; }
-.loading-logo, .wordmark, .modal-brand { display: inline-flex; align-items: baseline; font-family: var(--heading); letter-spacing: -.06em; }
-.loading-logo { font-size: 1.55rem; }
-.loading-logo strong, .wordmark strong, .modal-brand strong { color: var(--navy); font-weight: 800; }
-.loading-logo span, .wordmark span, .modal-brand span { color: var(--cobalt); font-weight: 600; }
-.loading-logo .brand-subtitle, .wordmark .brand-subtitle, .modal-brand .brand-subtitle { margin-left: 9px; color: var(--slate-500); font: 600 .58rem/1.1 var(--heading); letter-spacing: .08em; white-space: nowrap; }
-.wordmark.on-dark .brand-subtitle { color: var(--slate-400); }
-.loading-logo::before {
-  content: "";
-  width: 9px;
-  height: 9px;
-  margin-right: 9px;
-  background: var(--teal);
-  border-radius: 2px;
-  animation: pulse 1.2s ease-in-out infinite alternate;
+.loading-logo { width: 132px; height: auto; border-radius: var(--radius-md); }
+.brand-home { display: inline-flex; align-items: center; padding: 0; text-align: left; text-decoration: none; background: none; border: 0; cursor: pointer; }
+.wordmark { display: inline-flex; align-items: center; gap: 9px; color: var(--navy); font-family: var(--heading); white-space: nowrap; }
+.wordmark-emblem {
+  width: 38px;
+  height: 30px;
+  flex: none;
+  border-radius: 5px;
+  /* Show the top emblem from the supplied logo next to readable brand text. */
+  background: #faf9f9 url("/unify-logo.png") center 10% / 128% auto no-repeat;
 }
-@keyframes pulse { to { transform: scale(1.4); opacity: .55; } }
-
-.wordmark { padding: 0; font-size: 1.25rem; text-decoration: none; background: none; border: 0; cursor: pointer; }
-.wordmark.on-dark strong { color: var(--white); }
-.wordmark.compact { font-size: 1.08rem; }
-.wordmark-mark {
-  width: 28px;
-  height: 28px;
-  display: grid;
-  place-items: center;
-  margin-right: 9px;
-  color: var(--white);
-  background: var(--cobalt);
-  border-radius: 7px;
-  font: 800 .75rem var(--heading);
-  letter-spacing: -.03em;
-}
+.wordmark-text { display: grid; gap: 3px; }
+.wordmark-text strong { font-size: 1.15rem; font-weight: 800; line-height: 1; letter-spacing: .11em; }
+.brand-subtitle { color: var(--slate-600); font-size: .6rem; font-weight: 700; line-height: 1.1; letter-spacing: .06em; }
+.workspace-brand .wordmark { color: var(--white); }
+.workspace-brand .brand-subtitle { color: var(--slate-300); }
 .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
 .section-kicker {
   display: block;
@@ -347,7 +331,15 @@ svg { width: 1.25rem; height: 1.25rem; fill: none; stroke: currentColor; stroke-
   backdrop-filter: none;
 }
 .member-entry { min-height: calc(100vh - 78px); padding: 72px 24px 90px; }
-.entry-intro { max-width: 1120px; margin: 0 auto 58px; }
+.entry-intro {
+  max-width: 1120px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(140px, 20vw, 220px);
+  align-items: center;
+  gap: clamp(24px, 5vw, 72px);
+  margin: 0 auto 58px;
+}
+.entry-logo { display: block; width: 100%; height: auto; border: var(--border); border-radius: var(--radius-lg); }
 .entry-context {
   color: var(--cobalt-dark);
   font: 700 .82rem/1.2 var(--heading);
@@ -355,9 +347,8 @@ svg { width: 1.25rem; height: 1.25rem; fill: none; stroke: currentColor; stroke-
   text-transform: uppercase;
 }
 .entry-intro h1 {
-  max-width: 1060px;
   margin-top: 17px;
-  font-size: clamp(2.5rem, 5.5vw, 5.25rem);
+  font-size: clamp(2.5rem, 5vw, 4.75rem);
   line-height: 1.02;
   letter-spacing: -.055em;
 }
@@ -609,7 +600,7 @@ input:focus, textarea:focus, select:focus { border-color: var(--cobalt); box-sha
 .dialog { width: min(530px, calc(100% - 28px)); padding: 30px; border: 0; border-radius: var(--radius-lg); box-shadow: 0 24px 70px rgba(15,23,42,.22); }
 .dialog::backdrop { background: rgba(15,23,42,.66); backdrop-filter: blur(3px); }
 .dialog-close { position: absolute; top: 15px; right: 15px; }
-.modal-brand { margin-bottom: 28px; font-size: 1.15rem; }
+.modal-brand { margin-bottom: 28px; }
 .dialog h2 { padding-right: 34px; font-size: 1.9rem; }
 .dialog > p { margin-top: 9px; font-size: .86rem; }
 .access-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-top: 20px; padding: 4px; background: var(--slate-100); border-radius: 8px; }
@@ -633,8 +624,6 @@ input:focus, textarea:focus, select:focus { border-color: var(--cobalt); box-sha
 /* Legal placeholders */
 .legal-page { padding: 50px 20px; background: var(--slate-50); }
 .legal-page main { max-width: 760px; margin: 0 auto; padding: 42px; background: var(--white); border: var(--border); border-radius: 16px; }
-.legal-brand { display: inline-flex; gap: 9px; color: var(--navy); font: 800 1.2rem var(--heading); text-decoration: none; }
-.legal-brand span { color: var(--cobalt); font-size: .72rem; letter-spacing: .08em; }
 .legal-label { margin-top: 38px; color: var(--teal); font: 700 .78rem var(--heading); letter-spacing: .08em; text-transform: uppercase; }
 .legal-page h1 { margin-top: 10px; font-size: clamp(2.4rem,7vw,4.3rem); }
 .legal-page h2 { margin-top: 32px; font-size: 1.25rem; }
@@ -684,7 +673,8 @@ input:focus, textarea:focus, select:focus { border-color: var(--cobalt); box-sha
   .landing-actions .button-secondary { display: none; }
   .landing-actions .button { min-height: 39px; padding: 8px 11px; font-size: .76rem; }
   .member-entry { padding: 48px 15px 64px; }
-  .entry-intro { margin-bottom: 36px; }
+  .entry-intro { grid-template-columns: 1fr; gap: 24px; margin-bottom: 36px; }
+  .entry-logo { width: 132px; justify-self: center; }
   .entry-intro h1 { font-size: clamp(2.35rem,12vw,3.8rem); }
   .entry-actions { align-items: stretch; flex-direction: column; }
   .entry-actions .button { width: 100%; }
