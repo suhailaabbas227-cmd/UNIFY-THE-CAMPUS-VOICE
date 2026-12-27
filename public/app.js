@@ -30,9 +30,9 @@ const terminology = {
     admin: "Dean",
     adminLower: "dean",
     collective: "campus",
-    domain: "@nu.edu.pk",
-    email: "student@nu.edu.pk",
-    organization: "National University"
+    domain: "@iqra.edu.pk",
+    email: "student@iqra.edu.pk",
+    organization: "Iqra University"
   },
   corporate: {
     mode: "Corporate Workplace",
@@ -165,7 +165,8 @@ function channelComposer(community) {
 function renderChannelContent() {
   const community = state.data.communities.find(item => item.id === state.selectedCommunity) || state.data.communities[0];
   const posts = state.data.posts.filter(post => post.communityId === community.id);
-  return `<div class="channel-intro"><div class="channel-icon">${icon(community.kind === "complaint" ? "shield" : "hash")}</div><div><h2>${escapeHtml(community.name)}</h2><p>${escapeHtml(community.description)}</p><span class="security-note">${icon(community.kind === "complaint" ? "lock" : "domain")} ${community.kind === "complaint" ? "Pseudonymous identities · director audit restricted" : `Verified ${escapeHtml(terms().domain)} members only`}</span></div></div>
+  const domain = state.data.organization.domains[0];
+  return `<div class="channel-intro"><div class="channel-icon">${icon(community.kind === "complaint" ? "shield" : "hash")}</div><div><h2>${escapeHtml(community.name)}</h2><p>${escapeHtml(community.description)}</p><span class="security-note">${icon(community.kind === "complaint" ? "lock" : "domain")} ${community.kind === "complaint" ? "Pseudonymous identities · director audit restricted" : `Verified @${escapeHtml(domain)} members only`}</span></div></div>
     ${channelComposer(community)}
     <div class="feed">${posts.length ? posts.map(post => postCard(post, community)).join("") : `<article class="post-card"><h3>${community.kind === "complaint" ? "No complaints submitted" : "No discussions yet"}</h3><p>${community.kind === "complaint" ? "New protected complaints will appear in this queue." : "Start the first verified conversation in this community."}</p></article>`}</div>`;
 }
@@ -320,7 +321,7 @@ function updateAccessMode() {
     button.classList.toggle("active", selected);
     button.setAttribute("aria-pressed", String(selected));
   });
-  document.querySelector("#domain-note").innerHTML = `${state.mode === "campus" ? "Campus" : "Workplace"} demo domain: <strong>${escapeHtml(t.domain)}</strong>`;
+  document.querySelector("#domain-note").innerHTML = `${state.mode === "campus" ? "University email domain" : "Workplace demo domain"}: <strong>${escapeHtml(t.domain)}</strong>`;
   joinForm.elements.email.placeholder = t.email;
   organizationForm.elements.name.placeholder = state.mode === "campus" ? "Iqra University" : "Acme Corporation";
   organizationForm.elements.domain.placeholder = state.mode === "campus" ? "iqra.edu.pk" : "acme.com";
@@ -414,7 +415,8 @@ document.addEventListener("click", async event => {
 
   if (target.hasAttribute("data-logo-motion")) {
     const paused = target.closest(".logo-stage").classList.toggle("motion-paused");
-    target.textContent = paused ? "Resume logo motion" : "Pause logo motion";
+    target.querySelector("use").setAttribute("href", paused ? "#i-play" : "#i-pause");
+    target.setAttribute("aria-label", paused ? "Resume logo motion" : "Pause logo motion");
     return;
   }
 

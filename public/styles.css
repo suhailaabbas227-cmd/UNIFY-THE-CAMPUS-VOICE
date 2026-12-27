@@ -384,15 +384,18 @@ svg { width: 1.25rem; height: 1.25rem; fill: none; stroke: currentColor; stroke-
   position: absolute;
   right: 14px;
   bottom: 14px;
-  min-height: 36px;
-  padding: 4px 10px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
   color: var(--white);
   background: #10243e;
   border: 1px solid #6b93a3;
   border-radius: 7px;
   cursor: pointer;
-  font-size: .7rem;
 }
+.logo-motion-button svg { fill: currentColor; stroke: none; }
 .logo-motion-button:hover { background: #235365; }
 .logo-motion-button:focus-visible { outline: 2px solid var(--white); outline-offset: 2px; }
 .access-panel {

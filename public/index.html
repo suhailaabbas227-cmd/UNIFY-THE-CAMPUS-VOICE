@@ -7,7 +7,7 @@
     <meta name="theme-color" content="#0F172A">
     <title>UNIFY: THE CAMPUS VOICE</title>
     <link rel="icon" type="image/png" href="/unify-logo.png">
-    <link rel="stylesheet" href="/styles.css?v=unify-14">
+    <link rel="stylesheet" href="/styles.css?v=unify-15">
   </head>
   <body>
     <a class="skip-link" href="#access-main">Skip to content</a>
@@ -33,6 +33,8 @@
       <symbol id="i-x" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
       <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12"/><circle cx="12" cy="12" r="2.5"/></symbol>
       <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+      <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></symbol>
+      <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15a.7.7 0 0 0 1.1.6l11-7.5a.7.7 0 0 0 0-1.2l-11-7.5a.7.7 0 0 0-1.1.6Z"/></symbol>
       <symbol id="i-profile-color" viewBox="0 0 48 48">
         <circle cx="24" cy="17" r="9" fill="#2563eb" stroke="none"/>
         <path d="M8 43c1.2-10 7-15 16-15s14.8 5 16 15" fill="#93c5fd" stroke="none"/>
@@ -70,7 +72,9 @@
           <div class="logo-orbit">
             <img src="/unify-logo.png" width="422" height="453" alt="UNIFY: The Campus Voice">
           </div>
-          <button type="button" class="logo-motion-button" data-logo-motion>Pause logo motion</button>
+          <button type="button" class="logo-motion-button" data-logo-motion aria-label="Pause logo motion">
+            <svg aria-hidden="true"><use href="#i-pause"></use></svg>
+          </button>
         </div>
 
         <section class="access-panel" aria-labelledby="join-title">
@@ -87,8 +91,8 @@
           <form id="join-form" class="join-form" aria-labelledby="join-title">
             <div class="form-step" data-step="details">
               <label>Full name<input name="name" autocomplete="name" required placeholder="Your full name"></label>
-              <label>Institutional email<input name="email" type="email" autocomplete="email" required placeholder="student@nu.edu.pk"></label>
-              <p class="form-note"><svg><use href="#i-shield"></use></svg><span id="domain-note">Campus demo domain: <strong>@nu.edu.pk</strong></span></p>
+              <label>Institutional email<input name="email" type="email" autocomplete="email" required placeholder="student@iqra.edu.pk"></label>
+              <p class="form-note"><svg aria-hidden="true"><use href="#i-shield"></use></svg><span id="domain-note">University email domain: <strong>@iqra.edu.pk</strong></span></p>
               <button class="button button-primary button-wide" type="submit">Send verification code</button>
             </div>
             <div class="form-step" data-step="verify" hidden>
@@ -128,6 +132,6 @@
     </div>
 
     <div id="toast-region" class="toast-region" aria-live="polite"></div>
-    <script src="/app.js?v=unify-14" defer></script>
+    <script src="/app.js?v=unify-15" defer></script>
   </body>
 </html>
