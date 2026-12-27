@@ -7,7 +7,7 @@
     <meta name="theme-color" content="#0F172A">
     <title>UNIFY: THE CAMPUS VOICE</title>
     <link rel="icon" type="image/png" href="/unify-logo.png">
-    <link rel="stylesheet" href="/styles.css?v=unify-13">
+    <link rel="stylesheet" href="/styles.css?v=unify-14">
   </head>
   <body>
     <a class="skip-link" href="#access-main">Skip to content</a>
@@ -94,7 +94,7 @@
             <div class="form-step" data-step="verify" hidden>
               <div class="code-sent"><svg><use href="#i-check"></use></svg><span id="verification-message">Code sent.</span></div>
               <label>Six-digit code<input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000"></label>
-              <p class="demo-code">Prototype code <strong id="demo-code">482913</strong></p>
+              <p id="demo-code-note" class="demo-code" hidden>Local development code <strong id="demo-code"></strong></p>
               <button class="button button-primary button-wide" type="submit">Verify institutional access</button>
             </div>
             <p id="form-error" class="form-error" role="alert"></p>
@@ -109,12 +109,13 @@
               <p class="form-note"><svg aria-hidden="true"><use href="#i-domain"></use></svg><span>Enter the part after <strong>@</strong> in your institutional email.</span></p>
               <label>Workspace administrator name<input name="adminName" required placeholder="Director or dean name"></label>
               <label>Administrator institutional email<input name="adminEmail" type="email" required placeholder="name.id.campuslocation@iqra.edu.pk"></label>
-              <button class="button button-primary button-wide" type="submit">Create workspace &amp; verify domain</button>
+              <p class="form-note"><svg aria-hidden="true"><use href="#i-shield"></use></svg><span>Use the administrator email your institution has approved with UNIFY. If your workspace already exists, choose Log in.</span></p>
+              <button class="button button-primary button-wide" type="submit">Send administrator verification code</button>
             </div>
             <div class="form-step" data-org-step="verify" hidden>
               <div class="code-sent"><svg><use href="#i-check"></use></svg><span id="org-verification-message">Workspace reserved. Code sent.</span></div>
               <label>Six-digit administrator code<input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000"></label>
-              <p class="demo-code">Prototype code <strong id="org-demo-code">482913</strong></p>
+              <p id="org-demo-code-note" class="demo-code" hidden>Local development code <strong id="org-demo-code"></strong></p>
               <button class="button button-primary button-wide" type="submit">Verify &amp; launch workspace</button>
             </div>
             <p id="org-form-error" class="form-error" role="alert"></p>
@@ -127,6 +128,6 @@
     </div>
 
     <div id="toast-region" class="toast-region" aria-live="polite"></div>
-    <script src="/app.js?v=unify-11" defer></script>
+    <script src="/app.js?v=unify-14" defer></script>
   </body>
 </html>

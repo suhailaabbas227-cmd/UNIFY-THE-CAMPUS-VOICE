@@ -2,14 +2,26 @@ const http = require("node:http");
 const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
+const { AsyncLocalStorage } = require("node:async_hooks");
 
 const PORT = Number(process.env.PORT || 3000);
 const PUBLIC_DIR = path.join(__dirname, "public");
 const DB_PATH = path.resolve(process.env.DATA_FILE || path.join(__dirname, "data", "db.json"));
-const sessions = new Map();
-const pendingVerifications = new Map();
-const SCHEMA_VERSION = 4;
+const requestState = new AsyncLocalStorage();
+const SCHEMA_VERSION = 5;
 const COMPLAINT_COMMUNITY_ID = "complaints-box";
+const OTP_TTL_MS = 10 * 60 * 1000;
+const OTP_MAX_ATTEMPTS = 5;
+const OTP_REQUEST_WINDOW_MS = 15 * 60 * 1000;
+const OTP_MAX_REQUESTS_PER_WINDOW = 5;
+const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
+const DEMO_AUTH_ENABLED = require.main === module && process.env.NODE_ENV !== "production" && process.env.ALLOW_DEMO_AUTH === "true";
+const approvedAdminEmails = new Set(
+  (process.env.APPROVED_ADMIN_EMAILS || "").split(",").map(normalizeEmail).filter(Boolean)
+);
+const workspaceOwnerEmails = new Set(
+  (process.env.WORKSPACE_OWNER_EMAILS || "").split(",").map(normalizeEmail).filter(Boolean)
+);
 
 const seedData = {
   schemaVersion: SCHEMA_VERSION,
@@ -237,24 +249,6 @@ const seedData = {
       upvotes: 64,
       createdAt: "2026-12-08T10:15:00.000Z"
     }
-  ],
-  subscriptions: [
-    {
-      organizationId: "org-nu",
-      plan: "30-Day Free Pilot",
-      status: "trial",
-      trialDaysLeft: 21,
-      seats: 7500,
-      renewalDate: "2027-01-01"
-    },
-    {
-      organizationId: "org-acme",
-      plan: "30-Day Free Pilot",
-      status: "trial",
-      trialDaysLeft: 21,
-      seats: 1200,
-      renewalDate: "2027-01-01"
-    }
   ]
 };
 
@@ -262,21 +256,109 @@ function cloneSeed() {
   return JSON.parse(JSON.stringify(seedData));
 }
 
+function migrateDatabase(stored) {
+  if (!stored || !Array.isArray(stored.organizations) || !Array.isArray(stored.users)) return cloneSeed();
+  return {
+    schemaVersion: SCHEMA_VERSION,
+    organizations: stored.organizations,
+    users: stored.users,
+    communities: Array.isArray(stored.communities) ? stored.communities : cloneSeed().communities,
+    communityRequests: Array.isArray(stored.communityRequests) ? stored.communityRequests : [],
+    posts: Array.isArray(stored.posts) ? stored.posts : []
+  };
+}
+
 function loadDatabase() {
   try {
     const stored = JSON.parse(fs.readFileSync(DB_PATH, "utf8"));
-    return stored.schemaVersion === SCHEMA_VERSION ? stored : cloneSeed();
+    return migrateDatabase(stored);
   } catch (error) {
     if (error.code !== "ENOENT") console.error("Could not read database:", error.message);
     return cloneSeed();
   }
 }
 
-let database = loadDatabase();
+let localState;
 
 function saveDatabase() {
+  const state = requestState.getStore();
+  if (state.persistent) return;
   fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
-  fs.writeFileSync(DB_PATH, JSON.stringify(database, null, 2));
+  fs.writeFileSync(DB_PATH, JSON.stringify(state.database, null, 2));
+}
+
+function apiState(snapshot = {}) {
+  const now = Date.now();
+  return {
+    database: migrateDatabase(snapshot.database),
+    sessions: new Map((snapshot.sessions || []).filter(([, session]) => session.expiresAt > now)),
+    pendingVerifications: new Map((snapshot.pendingVerifications || []).filter(([, challenge]) => challenge.expiresAt > now)),
+    verificationRateLimits: new Map((snapshot.verificationRateLimits || [])
+      .filter(([, timestamps]) => timestamps.some(timestamp => now - timestamp < OTP_REQUEST_WINDOW_MS)))
+  };
+}
+
+function snapshotOf(state) {
+  return {
+    database: state.database,
+    sessions: [...state.sessions],
+    pendingVerifications: [...state.pendingVerifications],
+    verificationRateLimits: [...state.verificationRateLimits]
+  };
+}
+
+function restoreWorkspace(database, restoreJson) {
+  if (!restoreJson) return;
+  const { organization, user } = JSON.parse(restoreJson);
+  if (!organization?.id || !organization.name || !organization.shortName
+    || !Array.isArray(organization.domains) || organization.domains.length === 0
+    || !organization.domains.every(isValidDomain) || !user?.id || !user.name || !user.alias
+    || user.organizationId !== organization.id) {
+    throw new Error("UNIFY_WORKSPACE_RESTORE needs a saved organization and matching user.");
+  }
+  const email = normalizeEmail(user.email);
+  if (!organization.domains.includes(emailDomain(email))) {
+    throw new Error("The restored user email must belong to the restored workspace.");
+  }
+
+  const existingOrg = database.organizations.find(item => item.domains.includes(emailDomain(email)));
+  const organizationId = existingOrg?.id || organization.id;
+  if (database.users.some(item => item.organizationId === organizationId && normalizeEmail(item.email) === email)) return;
+  if (database.users.some(item => item.id === user.id)
+    || (!existingOrg && database.organizations.some(item =>
+      item.id === organization.id || item.domains.some(domain => organization.domains.includes(domain))))) {
+    throw new Error("The workspace restore conflicts with an existing record.");
+  }
+  if (!existingOrg) database.organizations.push(organization);
+  database.users.push({ ...user, email, organizationId });
+}
+
+async function runWithPersistentState(store, invoke, restoreJson) {
+  const key = "workspace-state";
+  const entry = await store.getWithMetadata(key, { type: "json", consistency: "strong" });
+  if (entry && (!entry.etag || !Array.isArray(entry.data?.database?.organizations)
+    || !Array.isArray(entry.data?.database?.users))) {
+    throw new Error("The workspace store returned an invalid snapshot.");
+  }
+  const state = apiState(entry?.data);
+  state.persistent = true;
+  const original = JSON.stringify(snapshotOf(state));
+  restoreWorkspace(state.database, restoreJson);
+  const result = await requestState.run(state, invoke);
+  if (result.statusCode >= 500) return result;
+  const updated = JSON.stringify(snapshotOf(state));
+  if (updated !== original) {
+    const options = entry ? { onlyIfMatch: entry.etag } : { onlyIfNew: true };
+    const { modified } = await store.set(key, updated, options);
+    if (!modified) {
+      return {
+        statusCode: 409,
+        headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
+        body: JSON.stringify({ error: "This workspace just changed. Try your last action again." })
+      };
+    }
+  }
+  return result;
 }
 
 function sendJson(res, status, payload) {
@@ -309,30 +391,52 @@ function readJson(req) {
 }
 
 function publicUser(user) {
+  const email = normalizeEmail(user.email);
+  const organization = getOrganization(user);
+  const belongsToWorkspace = organization?.domains.includes(emailDomain(email)) === true;
+  const isOwner = belongsToWorkspace && workspaceOwnerEmails.has(email);
+  // Older workspaces could assign the admin role during self-signup.
+  const isAdmin = isOwner || (belongsToWorkspace && approvedAdminEmails.has(email));
   return {
     id: user.id,
     name: user.name,
     email: user.email,
-    role: user.role,
+    role: isAdmin ? "admin" : "student",
+    isOwner,
     alias: user.alias,
     organizationId: user.organizationId
   };
 }
 
 function getAuthenticatedUser(req) {
+  const { database, sessions } = requestState.getStore();
   const header = req.headers.authorization || "";
   const token = header.startsWith("Bearer ") ? header.slice(7) : "";
-  const userId = sessions.get(token);
-  return database.users.find(user => user.id === userId) || null;
+  const session = sessions.get(crypto.createHash("sha256").update(token).digest("hex"));
+  const user = session?.expiresAt > Date.now() && database.users.find(item => item.id === session.userId);
+  return user && !user.disabledAt ? publicUser(user) : null;
 }
 
 function issueSession(user) {
+  const { sessions } = requestState.getStore();
   const token = crypto.randomBytes(24).toString("hex");
-  sessions.set(token, user.id);
+  sessions.set(crypto.createHash("sha256").update(token).digest("hex"), {
+    userId: user.id,
+    expiresAt: Date.now() + SESSION_TTL_MS
+  });
   return token;
 }
 
+function revokeAccountAccess(user) {
+  const { pendingVerifications, sessions } = requestState.getStore();
+  pendingVerifications.delete(normalizeEmail(user.email));
+  for (const [token, session] of sessions) {
+    if (session.userId === user.id) sessions.delete(token);
+  }
+}
+
 function authorAlias(userId) {
+  const { database } = requestState.getStore();
   return database.users.find(user => user.id === userId)?.alias || "Anonymous member";
 }
 
@@ -346,11 +450,8 @@ function serializePost(post) {
 }
 
 function getOrganization(user) {
+  const { database } = requestState.getStore();
   return database.organizations.find(org => org.id === user.organizationId);
-}
-
-function getSubscription(organizationId) {
-  return database.subscriptions.find(item => item.organizationId === organizationId);
 }
 
 function requireAuth(req, res) {
@@ -360,8 +461,23 @@ function requireAuth(req, res) {
 }
 
 function matchOrganizationByEmail(email) {
-  const domain = String(email).toLowerCase().split("@")[1];
+  const { database } = requestState.getStore();
+  const domain = emailDomain(email);
   return database.organizations.find(org => org.domains.includes(domain));
+}
+
+function findUserByEmail(organizationId, email) {
+  const { database } = requestState.getStore();
+  return database.users.find(user => user.organizationId === organizationId && normalizeEmail(user.email) === email);
+}
+
+function normalizeEmail(value) {
+  return String(value || "").trim().toLowerCase();
+}
+
+function emailDomain(email) {
+  const match = email.match(/^[^\s@,;<>"\\]+@([a-z0-9.-]+)$/);
+  return match?.[1] || "";
 }
 
 function normalizeDomain(value) {
@@ -370,6 +486,81 @@ function normalizeDomain(value) {
 
 function isValidDomain(domain) {
   return /^(?=.{3,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/.test(domain);
+}
+
+function secureEquals(value, expected) {
+  const left = Buffer.from(String(value || ""));
+  const right = Buffer.from(String(expected || ""));
+  return left.length === right.length && crypto.timingSafeEqual(left, right);
+}
+
+function verificationDigest(email, code) {
+  return crypto.createHash("sha256").update(`${email}:${code}`).digest("hex");
+}
+
+function makeVerification(email, details) {
+  const code = String(crypto.randomInt(0, 1_000_000)).padStart(6, "0");
+  return {
+    code,
+    record: {
+      ...details,
+      email,
+      codeDigest: verificationDigest(email, code),
+      expiresAt: Date.now() + OTP_TTL_MS,
+      attempts: 0
+    }
+  };
+}
+
+function checkVerificationRate(email) {
+  const { verificationRateLimits } = requestState.getStore();
+  const now = Date.now();
+  const recent = (verificationRateLimits.get(email) || []).filter(timestamp => now - timestamp < OTP_REQUEST_WINDOW_MS);
+  if (recent.length >= OTP_MAX_REQUESTS_PER_WINDOW) return false;
+  recent.push(now);
+  verificationRateLimits.set(email, recent);
+  return true;
+}
+
+async function deliverVerificationCode(email, code) {
+  if (DEMO_AUTH_ENABLED) return { demoCode: code };
+  const apiKey = process.env.RESEND_API_KEY;
+  const from = process.env.AUTH_FROM_EMAIL;
+  if (!apiKey || !from) {
+    throw new Error("Email verification is not configured. Set RESEND_API_KEY and AUTH_FROM_EMAIL.");
+  }
+  const response = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({
+      from,
+      to: [email],
+      subject: "Your UNIFY verification code",
+      text: `Your UNIFY verification code is ${code}. It expires in 10 minutes and can be used once.`
+    })
+  });
+  if (!response.ok) {
+    const providerError = await response.text().catch(() => "");
+    console.error("Could not send verification email:", response.status, providerError.slice(0, 300));
+    throw new Error("The verification email could not be sent. Please try again shortly.");
+  }
+  return {};
+}
+
+async function createAndSendVerification(email, details) {
+  const { pendingVerifications } = requestState.getStore();
+  if (!checkVerificationRate(email)) {
+    const error = new Error("Too many verification requests. Please wait 15 minutes and try again.");
+    error.status = 429;
+    throw error;
+  }
+  const verification = makeVerification(email, details);
+  const delivery = await deliverVerificationCode(email, verification.code);
+  pendingVerifications.set(email, verification.record);
+  return delivery;
 }
 
 function communitySlug(value) {
@@ -383,6 +574,7 @@ function communitySlug(value) {
 }
 
 function serializeCommunityRequest(request, viewer) {
+  const { database } = requestState.getStore();
   const requester = database.users.find(user => user.id === request.requestedBy);
   return {
     ...request,
@@ -401,19 +593,34 @@ function generateAlias() {
   return `@${adjective}${noun}_${suffix}`;
 }
 
+function accountForReview(user) {
+  const { id, name, email, role, isOwner } = publicUser(user);
+  return {
+    id,
+    name,
+    email,
+    role,
+    isOwner,
+    wasLegacyAdmin: role !== "admin" && user.role === "admin",
+    createdAt: user.createdAt || null,
+    emailVerifiedAt: user.emailVerifiedAt || null,
+    disabledAt: user.disabledAt || null
+  };
+}
+
 function dashboardFor(user) {
+  const { database } = requestState.getStore();
   const organization = getOrganization(user);
-  const orgUsers = database.users.filter(item => item.organizationId === user.organizationId);
+  const orgUsers = database.users.filter(item => item.organizationId === user.organizationId && !item.disabledAt);
   const organizationPosts = database.posts.filter(post => post.organizationId === user.organizationId);
   const organizationCommunities = database.communities.filter(community => !community.organizationId || community.organizationId === user.organizationId);
   const complaintPosts = organizationPosts.filter(post => post.communityId === COMPLAINT_COMMUNITY_ID);
   const openReports = complaintPosts.filter(post => !["Resolved", "Closed"].includes(post.status)).length;
   return {
-    user: publicUser(user),
+    user,
     organization,
     communities: organizationCommunities,
     posts: organizationPosts.map(serializePost),
-    subscription: getSubscription(user.organizationId),
     stats: {
       verifiedMembers: orgUsers.length + 1876,
       openReports,
@@ -424,6 +631,7 @@ function dashboardFor(user) {
 }
 
 async function handleApi(req, res, url) {
+  const { database, pendingVerifications } = requestState.getStore();
   if (req.method === "GET" && url.pathname === "/api/health") {
     return sendJson(res, 200, { ok: true, service: "UNIFY API" });
   }
@@ -438,20 +646,23 @@ async function handleApi(req, res, url) {
     const shortName = String(body.shortName || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 5);
     const domain = normalizeDomain(body.domain);
     const adminName = String(body.adminName || "").trim();
-    const adminEmail = String(body.adminEmail || "").trim().toLowerCase();
-    const emailDomain = adminEmail.split("@")[1];
+    const adminEmail = normalizeEmail(body.adminEmail);
+    const adminEmailDomain = emailDomain(adminEmail);
     const type = body.type === "Workplace" ? "Workplace" : "University";
-    if (name.length < 3 || !shortName || adminName.length < 2 || !adminEmail.includes("@")) {
+    if (name.length < 3 || !shortName || adminName.length < 2 || !adminEmailDomain) {
       return sendJson(res, 400, { error: "Enter the institution name, short code, administrator name, and official email." });
     }
     if (!isValidDomain(domain)) {
       return sendJson(res, 400, { error: "Enter a valid official domain, for example iqra.edu.pk." });
     }
-    if (emailDomain !== domain) {
+    if (adminEmailDomain !== domain) {
       return sendJson(res, 400, { error: `The administrator email must end in @${domain}. Any format before @ is allowed.` });
     }
     if (database.organizations.some(org => org.domains.includes(domain))) {
-      return sendJson(res, 409, { error: "This domain already has an UNIFY workspace. Use Join workspace instead." });
+      return sendJson(res, 409, { error: "This domain already has an UNIFY workspace. Use Log in to enter it." });
+    }
+    if (!approvedAdminEmails.has(adminEmail) && !workspaceOwnerEmails.has(adminEmail)) {
+      return sendJson(res, 403, { error: "Use an administrator email approved by your institution and added by the UNIFY operator." });
     }
     const organization = {
       id: `org-${crypto.randomUUID()}`,
@@ -461,83 +672,98 @@ async function handleApi(req, res, url) {
       domains: [domain],
       accent: type === "University" ? "#2563EB" : "#0D9488"
     };
-    const code = "482913";
-    pendingVerifications.set(adminEmail, {
-      name: adminName,
-      email: adminEmail,
-      organizationId: organization.id,
-      code,
-      role: "admin",
-      newOrganization: organization
-    });
+    let delivery;
+    try {
+      delivery = await createAndSendVerification(adminEmail, {
+        name: adminName,
+        organizationId: organization.id,
+        newOrganization: organization
+      });
+    } catch (error) {
+      return sendJson(res, error.status || 503, { error: error.message });
+    }
     return sendJson(res, 200, {
       message: `Workspace reserved for ${name}. Verification code sent to ${adminEmail}.`,
-      demoCode: code,
+      ...delivery,
       organization: name,
       domain: `@${domain}`
     });
   }
 
-  if (req.method === "POST" && url.pathname === "/api/auth/demo") {
-    const body = await readJson(req);
-    const role = body.role === "admin" ? "admin" : "student";
-    const organizationId = body.mode === "corporate" ? "org-acme" : "org-nu";
-    const user = database.users.find(item => item.role === role && item.organizationId === organizationId);
-    return sendJson(res, 200, { token: issueSession(user), user: publicUser(user) });
-  }
-
   if (req.method === "POST" && url.pathname === "/api/auth/request-code") {
     const body = await readJson(req);
-    const email = String(body.email || "").trim().toLowerCase();
+    const email = normalizeEmail(body.email);
     const name = String(body.name || "").trim();
     const organization = matchOrganizationByEmail(email);
-    if (!name || !email.includes("@")) {
+    if (!name || !emailDomain(email)) {
       return sendJson(res, 400, { error: "Enter your name and organization email." });
     }
     if (!organization) {
       return sendJson(res, 403, { error: "This email domain is not connected to a verified organization." });
     }
-    const code = "482913";
-    pendingVerifications.set(email, { name, email, organizationId: organization.id, code, role: "student" });
-    return sendJson(res, 200, {
-      message: `Verification code sent to ${email}.`,
-      demoCode: code,
+    const confirmation = {
+      message: "If this address can sign in, check its inbox for a verification code.",
       organization: organization.name
+    };
+    if (findUserByEmail(organization.id, email)?.disabledAt) {
+      return sendJson(res, 200, confirmation);
+    }
+    let delivery;
+    try {
+      delivery = await createAndSendVerification(email, {
+        name,
+        organizationId: organization.id
+      });
+    } catch (error) {
+      return sendJson(res, error.status || 503, { error: error.message });
+    }
+    return sendJson(res, 200, {
+      ...confirmation,
+      ...delivery
     });
   }
 
   if (req.method === "POST" && url.pathname === "/api/auth/verify") {
     const body = await readJson(req);
-    const email = String(body.email || "").trim().toLowerCase();
+    const email = normalizeEmail(body.email);
     const pending = pendingVerifications.get(email);
-    if (!pending || String(body.code || "") !== pending.code) {
+    if (!pending || pending.expiresAt <= Date.now()) {
+      pendingVerifications.delete(email);
       return sendJson(res, 400, { error: "The verification code is incorrect or expired." });
     }
-    let user = database.users.find(item => item.email === email);
+    pending.attempts += 1;
+    const submittedDigest = verificationDigest(email, String(body.code || ""));
+    if (!secureEquals(submittedDigest, pending.codeDigest)) {
+      if (pending.attempts >= OTP_MAX_ATTEMPTS) pendingVerifications.delete(email);
+      return sendJson(res, 400, { error: "The verification code is incorrect or expired." });
+    }
+    pendingVerifications.delete(email);
+    if (pending.newOrganization && matchOrganizationByEmail(email)) {
+      return sendJson(res, 409, { error: "This domain now has an UNIFY workspace. Use Log in to enter it." });
+    }
+    let user = findUserByEmail(pending.organizationId, email);
+    if (user?.disabledAt) {
+      return sendJson(res, 400, { error: "The verification code is incorrect or expired." });
+    }
     if (!user) {
       if (pending.newOrganization) {
         database.organizations.push(pending.newOrganization);
-        database.subscriptions.push({
-          organizationId: pending.organizationId,
-          plan: "30-Day Free Pilot",
-          status: "trial",
-          trialDaysLeft: 30,
-          seats: 0,
-          renewalDate: null
-        });
       }
       user = {
         id: crypto.randomUUID(),
         name: pending.name,
         email,
         organizationId: pending.organizationId,
-        role: pending.role || "student",
-        alias: generateAlias()
+        alias: generateAlias(),
+        createdAt: new Date().toISOString()
       };
+      if (!DEMO_AUTH_ENABLED) user.emailVerifiedAt = user.createdAt;
       database.users.push(user);
       saveDatabase();
+    } else if (!DEMO_AUTH_ENABLED && !user.emailVerifiedAt) {
+      user.emailVerifiedAt = new Date().toISOString();
+      saveDatabase();
     }
-    pendingVerifications.delete(email);
     return sendJson(res, 200, { token: issueSession(user), user: publicUser(user) });
   }
 
@@ -545,6 +771,48 @@ async function handleApi(req, res, url) {
     const user = requireAuth(req, res);
     if (!user) return;
     return sendJson(res, 200, dashboardFor(user));
+  }
+
+  const accountMatch = url.pathname.match(/^\/api\/owner\/accounts\/([^/]+)$/);
+  const isAccountList = req.method === "GET" && url.pathname === "/api/owner/accounts";
+  if (isAccountList || (req.method === "PATCH" && accountMatch)) {
+    const owner = requireAuth(req, res);
+    if (!owner) return;
+    if (!owner.isOwner) return sendJson(res, 403, { error: "Only your workspace owner can manage accounts." });
+    const organization = getOrganization(owner);
+    const belongsToWorkspace = account => account.organizationId === owner.organizationId
+      && organization.domains.includes(emailDomain(normalizeEmail(account.email)));
+    if (isAccountList) {
+      const accounts = database.users.filter(belongsToWorkspace).map(accountForReview);
+      accounts.sort((left, right) => Number(right.wasLegacyAdmin) - Number(left.wasLegacyAdmin)
+        || left.email.localeCompare(right.email));
+      return sendJson(res, 200, accounts);
+    }
+
+    const { disabled } = await readJson(req);
+    if (typeof disabled !== "boolean") return sendJson(res, 400, { error: "Choose whether to remove or restore access." });
+    const index = database.users.findIndex(account => account.id === accountMatch[1] && belongsToWorkspace(account));
+    if (index === -1) return sendJson(res, 404, { error: "Account not found in this workspace." });
+    const account = database.users[index];
+    if (disabled && publicUser(account).role === "admin") {
+      return sendJson(res, 403, { error: "Only member accounts can be removed here." });
+    }
+    if (Boolean(account.disabledAt) === disabled) return sendJson(res, 200, accountForReview(account));
+
+    const updated = {
+      ...account,
+      disabledAt: disabled ? new Date().toISOString() : null,
+      disabledBy: disabled ? owner.id : null
+    };
+    database.users[index] = updated;
+    try {
+      saveDatabase();
+    } catch (error) {
+      database.users[index] = account;
+      throw error;
+    }
+    if (disabled) revokeAccountAccess(updated);
+    return sendJson(res, 200, accountForReview(updated));
   }
 
   if (req.method === "GET" && url.pathname === "/api/community-requests") {
@@ -750,23 +1018,6 @@ async function handleApi(req, res, url) {
     return sendJson(res, 200, serializePost(post));
   }
 
-  if (req.method === "POST" && url.pathname === "/api/subscription/select") {
-    const user = requireAuth(req, res);
-    if (!user) return;
-    if (user.role !== "admin") return sendJson(res, 403, { error: "Only an organization administrator can change billing." });
-    const body = await readJson(req);
-    const allowedPlans = ["30-Day Free Pilot", "Monthly Flexible", "6-Month Semester Plan", "12-Month Annual Enterprise"];
-    if (!allowedPlans.includes(body.plan)) return sendJson(res, 400, { error: "Choose a valid plan." });
-    const subscription = getSubscription(user.organizationId);
-    subscription.plan = body.plan;
-    subscription.status = "pending-checkout";
-    saveDatabase();
-    return sendJson(res, 200, {
-      message: `${body.plan} selected. Institutional checkout can be connected for production.`,
-      subscription
-    });
-  }
-
   if (req.method === "GET" && url.pathname === "/api/admin/telemetry") {
     const user = requireAuth(req, res);
     if (!user) return;
@@ -816,8 +1067,13 @@ const server = http.createServer(async (req, res) => {
   res.setHeader("Content-Security-Policy", "default-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'self'; img-src 'self' data:; connect-src 'self'");
   const url = new URL(req.url, `http://${req.headers.host || "localhost"}`);
   try {
-    if (url.pathname.startsWith("/api/")) await handleApi(req, res, url);
-    else if (req.method === "GET") serveStatic(res, url);
+    if (url.pathname.startsWith("/api/")) {
+      if (requestState.getStore()) await handleApi(req, res, url);
+      else {
+        localState ||= apiState({ database: loadDatabase() });
+        await requestState.run(localState, () => handleApi(req, res, url));
+      }
+    } else if (req.method === "GET") serveStatic(res, url);
     else sendJson(res, 405, { error: "Method not allowed." });
   } catch (error) {
     console.error(error);
@@ -833,3 +1089,4 @@ if (require.main === module) {
 }
 
 module.exports = server;
+module.exports.runWithPersistentState = runWithPersistentState;

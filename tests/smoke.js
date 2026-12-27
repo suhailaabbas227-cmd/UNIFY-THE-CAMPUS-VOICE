@@ -7,6 +7,9 @@ const port = 3300 + Math.floor(Math.random() * 400);
 const root = path.resolve(__dirname, "..");
 const databasePath = path.join(root, "data", `test-db-${crypto.randomUUID()}.json`);
 const baseUrl = `http://127.0.0.1:${port}`;
+const approvedAdminEmail = "ali.noor@nu.edu.pk";
+const approvedOnboardingEmail = "name.104.isb@iqra-test.edu.pk";
+const ownerEmail = "owner@nu.edu.pk";
 
 function request(pathname, options = {}, token = "") {
   return fetch(`${baseUrl}${pathname}`, {
@@ -42,10 +45,32 @@ async function json(response) {
   return body;
 }
 
+async function loginWithVerifiedEmail(email, name) {
+  const challenge = await json(await request("/api/auth/request-code", {
+    method: "POST",
+    body: JSON.stringify({ email, name })
+  }));
+  if (!/^\d{6}$/.test(challenge.demoCode || "")) {
+    throw new Error("Local test mode did not return a random six-digit verification code.");
+  }
+  return json(await request("/api/auth/verify", {
+    method: "POST",
+    body: JSON.stringify({ email, code: challenge.demoCode })
+  }));
+}
+
 async function run() {
   const child = spawn(process.execPath, [path.join(root, "server.js")], {
     cwd: root,
-    env: { ...process.env, PORT: String(port), DATA_FILE: databasePath },
+    env: {
+      ...process.env,
+      PORT: String(port),
+      DATA_FILE: databasePath,
+      NODE_ENV: "test",
+      ALLOW_DEMO_AUTH: "true",
+      APPROVED_ADMIN_EMAILS: ` ${approvedAdminEmail.toUpperCase()}, ${approvedOnboardingEmail} `,
+      WORKSPACE_OWNER_EMAILS: ownerEmail
+    },
     stdio: ["ignore", "pipe", "pipe"]
   });
 
@@ -64,15 +89,38 @@ async function run() {
       throw new Error("The UNIFY logo response is not a PNG.");
     }
 
-    const studentLogin = await json(await request("/api/auth/demo", {
+    const removedDemoLogin = await request("/api/auth/demo", {
       method: "POST",
-      body: JSON.stringify({ role: "student", mode: "campus" })
-    }));
+      body: JSON.stringify({ role: "admin", mode: "campus" })
+    });
+    if (removedDemoLogin.status !== 404) throw new Error("The insecure demo-role login endpoint is still available.");
+
+    const studentLogin = await loginWithVerifiedEmail("sana.malik@nu.edu.pk", "Sana Malik");
     const studentToken = studentLogin.token;
 
     const dashboard = await json(await request("/api/dashboard", {}, studentToken));
     if (dashboard.user.role !== "student" || dashboard.communities.length < 4) {
       throw new Error("Student dashboard payload is incomplete.");
+    }
+    if ("subscription" in dashboard) throw new Error("Legacy subscription data is still exposed by the dashboard.");
+
+    const sameDomainLogin = await loginWithVerifiedEmail("not.an.admin@nu.edu.pk", "Dr. Samina Qureshi");
+    if (sameDomainLogin.user.role !== "student") {
+      throw new Error("A matching institutional domain incorrectly granted administrator access.");
+    }
+    const sameDomainAdminAccess = await request("/api/admin/identities", {}, sameDomainLogin.token);
+    if (sameDomainAdminAccess.status !== 403) {
+      throw new Error("An unregistered same-domain email reached an administrator endpoint.");
+    }
+
+    const legacyAdmin = await loginWithVerifiedEmail("dean@nu.edu.pk", "Dr. Samina Qureshi");
+    if (legacyAdmin.user.id !== "usr-admin" || legacyAdmin.user.role !== "student") {
+      throw new Error("The legacy administrator account must be preserved with member access.");
+    }
+    const legacyDashboard = await json(await request("/api/dashboard", {}, legacyAdmin.token));
+    const legacyVault = await request("/api/admin/identities", {}, legacyAdmin.token);
+    if (legacyDashboard.user.role !== "student" || legacyVault.status !== 403) {
+      throw new Error("The legacy administrator flag still grants admin access.");
     }
 
     const forbiddenVault = await request("/api/admin/identities", {}, studentToken);
@@ -117,10 +165,10 @@ async function run() {
     const complaintEndorsement = await request(`/api/posts/${report.id}/upvote`, { method: "POST" }, studentToken);
     if (complaintEndorsement.status !== 400) throw new Error("Complaint channel accepted a social endorsement.");
 
-    const adminLogin = await json(await request("/api/auth/demo", {
-      method: "POST",
-      body: JSON.stringify({ role: "admin", mode: "campus" })
-    }));
+    const adminLogin = await loginWithVerifiedEmail(approvedAdminEmail, "Ali Noor");
+    if (adminLogin.user.id !== "usr-student-2" || adminLogin.user.role !== "admin") {
+      throw new Error("The approved email could not take over administration using its existing member account.");
+    }
     const adminToken = adminLogin.token;
 
     const adminCreatedCommunity = await json(await request("/api/admin/communities", {
@@ -171,11 +219,24 @@ async function run() {
       throw new Error("Director telemetry is incomplete.");
     }
 
-    const plan = await json(await request("/api/subscription/select", {
+    const removedSubscription = await request("/api/subscription/select", {
       method: "POST",
       body: JSON.stringify({ plan: "12-Month Annual Enterprise" })
-    }, adminToken));
-    if (plan.subscription.plan !== "12-Month Annual Enterprise") throw new Error("Plan selection failed.");
+    }, adminToken);
+    if (removedSubscription.status !== 404) throw new Error("The removed subscription endpoint is still available.");
+
+    const invalidOnboarding = await request("/api/organizations/onboard", {
+      method: "POST",
+      body: JSON.stringify({
+        name: "Unauthorized University",
+        shortName: "UU",
+        domain: "iqra-test.edu.pk",
+        adminName: "Unapproved Admin",
+        adminEmail: "other@iqra-test.edu.pk",
+        type: "University"
+      })
+    });
+    if (invalidOnboarding.status !== 403) throw new Error("Workspace onboarding accepted a different email from the approved domain.");
 
     const customWorkspace = await json(await request("/api/organizations/onboard", {
       method: "POST",
@@ -184,20 +245,88 @@ async function run() {
         shortName: "ITU",
         domain: "iqra-test.edu.pk",
         adminName: "Test Director",
-        adminEmail: "name.104.isb@iqra-test.edu.pk",
+        adminEmail: approvedOnboardingEmail,
         type: "University"
       })
     }));
     const customLogin = await json(await request("/api/auth/verify", {
       method: "POST",
-      body: JSON.stringify({ email: "name.104.isb@iqra-test.edu.pk", code: customWorkspace.demoCode })
+      body: JSON.stringify({ email: approvedOnboardingEmail, code: customWorkspace.demoCode })
     }));
     const customDashboard = await json(await request("/api/dashboard", {}, customLogin.token));
     if (customDashboard.organization.name !== "Iqra Test University" || customDashboard.organization.domains[0] !== "iqra-test.edu.pk" || customDashboard.user.role !== "admin") {
       throw new Error("Custom institution-domain onboarding failed.");
     }
 
+    const ownerLogin = await loginWithVerifiedEmail(ownerEmail, "Workspace Owner");
+    if (!ownerLogin.user.isOwner || ownerLogin.user.role !== "admin") {
+      throw new Error("The approved owner does not have owner and administrator permissions.");
+    }
+    const accountsPath = "/api/owner/accounts";
+    const legacyPath = `${accountsPath}/${legacyAdmin.user.id}`;
+    const accessChange = disabled => ({ method: "PATCH", body: JSON.stringify({ disabled }) });
+    const nonOwnerRequests = await Promise.all([
+      request(accountsPath),
+      request(accountsPath, {}, studentToken),
+      request(accountsPath, {}, adminToken),
+      request(legacyPath, accessChange(true), adminToken)
+    ]);
+    if (nonOwnerRequests[0].status !== 401 || nonOwnerRequests.slice(1).some(response => response.status !== 403)) {
+      throw new Error("Account review or removal was accessible to a non-owner.");
+    }
+
+    const accounts = await json(await request(accountsPath, {}, ownerLogin.token));
+    const legacyAccount = accounts.find(account => account.id === legacyAdmin.user.id);
+    const duplicateName = accounts.find(account => account.id === sameDomainLogin.user.id);
+    if (!legacyAccount?.wasLegacyAdmin || !duplicateName?.createdAt || duplicateName.emailVerifiedAt
+      || duplicateName.name !== legacyAccount.name || duplicateName.email === legacyAccount.email
+      || accounts.some(account => !account.email.endsWith("@nu.edu.pk"))) {
+      throw new Error("Owner roster did not distinguish legacy admin and same-name signups within the workspace.");
+    }
+    const crossWorkspace = await request(`${accountsPath}/${customLogin.user.id}`, accessChange(true), ownerLogin.token);
+    const protectedAdmin = await request(`${accountsPath}/${adminLogin.user.id}`, accessChange(true), ownerLogin.token);
+    if (crossWorkspace.status !== 404 || protectedAdmin.status !== 403) {
+      throw new Error("An owner could remove a protected admin or a different workspace's account.");
+    }
+
+    const legacyEmail = legacyAccount.email;
+    const legacyCode = await json(await request("/api/auth/request-code", {
+      method: "POST",
+      body: JSON.stringify({ email: legacyEmail, name: legacyAccount.name })
+    }));
+    const removed = await json(await request(legacyPath, accessChange(true), ownerLogin.token));
+    const persisted = JSON.parse(fs.readFileSync(databasePath, "utf8"));
+    const removedRecord = persisted.users.find(account => account.id === legacyAccount.id);
+    if (!removed.disabledAt || removedRecord?.disabledAt !== removed.disabledAt || removedRecord.disabledBy !== ownerLogin.user.id
+      || !persisted.posts.some(post => post.authorId === legacyAccount.id)) {
+      throw new Error("Account removal was not saved with the original account and posts intact.");
+    }
+    const blockedLogin = await json(await request("/api/auth/request-code", {
+      method: "POST",
+      body: JSON.stringify({ email: legacyEmail, name: "Different name" })
+    }));
+    const blockedVerify = await request("/api/auth/verify", {
+      method: "POST",
+      body: JSON.stringify({ email: legacyEmail, code: legacyCode.demoCode })
+    });
+    const revokedSession = await request("/api/dashboard", {}, legacyAdmin.token);
+    if (blockedLogin.demoCode || blockedVerify.status !== 400 || revokedSession.status !== 401) {
+      throw new Error("An account with removed access could still obtain or use a session.");
+    }
+
+    const restored = await json(await request(legacyPath, accessChange(false), ownerLogin.token));
+    const restoredLogin = await loginWithVerifiedEmail(legacyEmail, legacyAccount.name);
+    const oldSession = await request("/api/dashboard", {}, legacyAdmin.token);
+    if (restored.disabledAt || restoredLogin.user.id !== legacyAccount.id || restoredLogin.user.role !== "student"
+      || oldSession.status !== 401) {
+      throw new Error("Restored accounts must use fresh verification and keep their original member record.");
+    }
+
     console.log("✓ Server health and the static logo are available");
+    console.log("✓ Demo role-switch login is unavailable");
+    console.log("✓ A same-domain member using the administrator's name receives member access");
+    console.log("✓ Previously assigned admin roles require explicit approval");
+    console.log("✓ A newly approved administrator can use an existing member account");
     console.log("✓ Student dashboard returns protected aliases");
     console.log("✓ Identity vault rejects member access");
     console.log("✓ Students request communities and administrators approve their creation");
@@ -205,8 +334,12 @@ async function run() {
     console.log("✓ Complaints stay complaint-only and turn opened after admin review");
     console.log("✓ Admin can review identities and update report status");
     console.log("✓ Director-only OS telemetry reports healthy system controls");
-    console.log("✓ Subscription selection works for administrators");
+    console.log("✓ Subscription and pilot data/endpoints are removed");
+    console.log("✓ New workspace onboarding requires the exact approved email");
     console.log("✓ Custom university names and flexible institutional email formats are supported");
+    console.log("✓ Only workspace owners can review and manage accounts under their own domain");
+    console.log("✓ Removing access revokes sessions and sign-ins while preserving account history");
+    console.log("✓ Restored accounts need a fresh verification code");
   } finally {
     child.kill();
     await new Promise(resolve => child.once("exit", resolve));

@@ -15,6 +15,8 @@ const state = {
   selectedCommunity: "complaints-box",
   identities: [],
   communityRequests: [],
+  accounts: [],
+  accountSearch: "",
   accessPath: "join",
   mobileMenuOpen: false
 };
@@ -111,20 +113,6 @@ async function loadDirectorData() {
   state.identities = await api("/api/admin/identities");
 }
 
-async function loginDemo(role = "student") {
-  const result = await api("/api/auth/demo", {
-    method: "POST",
-    body: JSON.stringify({ role, mode: state.mode })
-  });
-  state.token = result.token;
-  sessionStorage.setItem("unifyToken", result.token);
-  await loadDashboard();
-  await loadDirectorData();
-  state.page = "workspace";
-  state.view = "channel";
-  render();
-}
-
 function renderLanding() {
   app.hidden = true;
   accessPage.hidden = false;
@@ -136,11 +124,6 @@ function renderLanding() {
 function sidebarChannel(community) {
   const isComplaint = community.kind === "complaint";
   return `<button class="channel-button ${isComplaint ? "complaint-channel" : ""} ${state.view === "channel" && state.selectedCommunity === community.id ? "active" : ""}" type="button" data-channel="${community.id}">${icon(isComplaint ? "shield" : "hash")}<span>${escapeHtml(community.name.replace("#", ""))}</span>${isComplaint ? `<i class="unread" aria-hidden="true"></i>` : ""}</button>`;
-}
-
-function workspacePlan(name, price, period, description) {
-  const selected = state.data.subscription.plan === name;
-  return `<article class="workspace-plan ${selected ? "selected" : ""}"><h3>${name}</h3><div class="price">${price}<small>${period}</small></div><p>${description}</p><button class="button ${selected ? "button-secondary" : "button-primary"}" type="button" data-plan="${name}">${selected ? "Current plan" : "Select plan"}</button></article>`;
 }
 
 function identityFor(postId) {
@@ -187,15 +170,6 @@ function renderChannelContent() {
     <div class="feed">${posts.length ? posts.map(post => postCard(post, community)).join("") : `<article class="post-card"><h3>${community.kind === "complaint" ? "No complaints submitted" : "No discussions yet"}</h3><p>${community.kind === "complaint" ? "New protected complaints will appear in this queue." : "Start the first verified conversation in this community."}</p></article>`}</div>`;
 }
 
-function renderBillingContent() {
-  return `<div class="special-view"><header class="special-header"><span class="section-kicker">Institutional license</span><h1>Plans that follow your operating cycle.</h1><p>The organization funds UNIFY after a one-month pilot. Individual students and employees never pay.</p></header><div class="workspace-plans">
-    ${workspacePlan("30-Day Free Pilot", "$0", " / month", "Full institutional evaluation with unlimited verified users.")}
-    ${workspacePlan("Monthly Flexible", "Custom", " / month", "Flexible institutional access with month-to-month billing.")}
-    ${workspacePlan("6-Month Semester Plan", "Preferred", " / 6 months", "Discounted semi-annual coverage and an impact report.")}
-    ${workspacePlan("12-Month Annual Enterprise", "Best value", " / year", "Priority SLA, extended logs, and annual governance review.")}
-  </div></div>`;
-}
-
 function renderRequestsContent() {
   const isAdmin = state.data.user.role === "admin";
   const pending = state.communityRequests.filter(request => request.status === "Pending");
@@ -226,33 +200,70 @@ function renderRequestsContent() {
   </div>`;
 }
 
+function renderAccountRows() {
+  const query = state.accountSearch.trim().toLowerCase();
+  const accounts = state.accounts.filter(account => [account.name, account.email]
+    .some(value => String(value || "").toLowerCase().includes(query)));
+  if (!accounts.length) return `<p class="empty-copy">${query ? "No accounts match your search." : "No accounts found."}</p>`;
+
+  return accounts.map(account => {
+    const roleLabel = account.isOwner ? "Owner" : account.role === "admin" ? "Approved admin" : "Member";
+    const blocked = Boolean(account.disabledAt);
+    const action = blocked ? "Restore access" : "Remove access";
+    const canChangeAccess = blocked || account.role !== "admin";
+    return `<article class="request-card account-card">
+      <div class="account-details">
+        <h3>${escapeHtml(account.name)}</h3>
+        <span class="mono">${escapeHtml(account.email)}</span>
+        <p>${roleLabel} · ${account.emailVerifiedAt ? "Inbox verified" : "Email verification not recorded"}${account.createdAt ? ` · Joined ${formatDate(account.createdAt)}` : ""}</p>
+        ${account.wasLegacyAdmin ? '<span class="request-status request-pending">Previously marked as admin</span>' : ""}
+      </div>
+      <div class="account-access">
+        <span class="request-status ${blocked ? "request-rejected" : "request-approved"}">${blocked ? "Access removed" : "Active"}</span>
+        ${canChangeAccess ? `<div class="request-actions"><button class="button button-secondary" type="button" data-account-id="${escapeHtml(account.id)}" data-account-action="${blocked ? "restore" : "remove"}" aria-label="${action} for ${escapeHtml(account.email)}">${action}</button></div>` : ""}
+      </div>
+    </article>`;
+  }).join("");
+}
+
+function renderAccountsContent() {
+  const domains = state.data.organization.domains.map(domain => `@${domain}`).join(", ");
+  return `<div class="special-view">
+    <header class="special-header"><h1>Workspace accounts</h1><p>Review signup names and emails for ${escapeHtml(domains)}. Confirm any suspected impersonation before removing access.</p></header>
+    <section class="request-history" aria-label="Registered accounts">
+      <label for="account-search">Search by name or email
+        <input id="account-search" type="search" autocomplete="off" value="${escapeHtml(state.accountSearch)}">
+      </label>
+      <div id="account-results" class="account-results">${renderAccountRows()}</div>
+    </section>
+  </div>`;
+}
+
 function renderDirectorPanel() {
-  const t = terms();
   const isAdmin = state.data.user.role === "admin";
   const identities = state.identities.slice(0, 4);
   return `<aside class="director-panel" aria-label="Role and audit panel">
     <div class="panel-title"><h2>${isAdmin ? "Administrator tools" : "Member privacy"}</h2><button class="icon-button" type="button" data-notifications aria-label="Notifications">${icon("bell")}</button></div>
-    <div class="role-switcher" aria-label="Demo role">
-      <button type="button" class="${!isAdmin ? "active" : ""}" data-demo-role="student">${escapeHtml(t.member)} View</button>
-      <button type="button" class="${isAdmin ? "active" : ""}" data-demo-role="admin">${escapeHtml(t.admin)} View</button>
-    </div>
     ${isAdmin ? `<span class="audit-badge">${icon("eye")} Admin Audit Access Logged</span>` : ""}
     <section class="panel-section">
       <div class="panel-section-head"><h3>${isAdmin ? "Protected Identity Audit" : "Identity Protection"}</h3><span>${isAdmin ? `${identities.length} visible` : "ACTIVE"}</span></div>
-      ${isAdmin ? `<div class="identity-list">${identities.map(item => `<article class="identity-row"><div class="identity-row-top"><span class="mono">${escapeHtml(item.alias)}</span><span class="ticket-id">${escapeHtml(item.ticketId || "")}</span></div><strong>${escapeHtml(item.name)}</strong><span class="mono">${escapeHtml(item.email)}</span><select data-status-post="${item.postId}" aria-label="Status for ${escapeHtml(item.title)}">${["Queued","Opened","In Review","Resolved","Closed"].map(status => `<option ${status === item.status ? "selected" : ""}>${status}</option>`).join("")}</select></article>`).join("")}</div>` : `<div class="privacy-visual"><span class="shield-ring">${icon("shield")}</span><h3>Identity Protected</h3><p>Peers receive your UNIFY alias. Real email access is restricted to logged director audits.</p></div>`}
+      ${isAdmin ? `<div class="identity-list">${identities.map(item => `<article class="identity-row"><div class="identity-row-top"><span class="mono">${escapeHtml(item.alias)}</span><span class="ticket-id">${escapeHtml(item.ticketId || "")}</span></div><strong>${escapeHtml(item.name)}</strong><span class="mono">${escapeHtml(item.email)}</span><select data-status-post="${item.postId}" aria-label="Status for ${escapeHtml(item.title)}">${["Queued","Opened","In Review","Resolved","Closed"].map(status => `<option ${status === item.status ? "selected" : ""}>${status}</option>`).join("")}</select></article>`).join("")}</div>` : `<div class="privacy-visual"><span class="shield-ring">${icon("shield")}</span><h3>Identity Protected</h3><p>Peers see your UNIFY alias. Authorized staff can review registered emails for institutional account management and complaint review.</p></div>`}
     </section>
   </aside>`;
 }
 
 function renderWorkspace() {
-  const { user, organization, communities, subscription } = state.data;
+  const { user, organization, communities } = state.data;
   const t = terms();
   const isAdmin = user.role === "admin";
   const pendingRequests = state.communityRequests.filter(request => request.status === "Pending").length;
   const community = communities.find(item => item.id === state.selectedCommunity) || communities[0];
-  const viewTitle = state.view === "billing" ? "Institutional Pricing" : state.view === "requests" ? (isAdmin ? "Create / Approve Communities" : "Request a Community") : community.name;
+  const reviewingAccounts = user.isOwner && state.view === "accounts";
+  const viewTitle = reviewingAccounts ? "Manage accounts" : state.view === "requests"
+    ? (isAdmin ? "Create / Approve Communities" : "Request a Community") : community.name;
   const viewCopy = state.view === "channel" ? `${formatNumber(community.members)} verified members · ${community.activeNow} active now` : "UNIFY institutional workspace";
-  const content = state.view === "billing" ? renderBillingContent() : state.view === "requests" ? renderRequestsContent() : renderChannelContent();
+  const content = reviewingAccounts ? renderAccountsContent() : state.view === "requests"
+    ? renderRequestsContent() : renderChannelContent();
   accessPage.hidden = true;
   app.hidden = false;
   skipLink.href = "#main-content";
@@ -266,11 +277,10 @@ function renderWorkspace() {
       <span class="sidebar-label">Institution</span>
       <nav class="channel-list">
         <button class="platform-button ${state.view === "requests" ? "active" : ""}" type="button" data-workspace-view="requests">${icon("plus")}<span>${isAdmin ? "Create / approve communities" : "Request a community"}</span>${isAdmin && pendingRequests ? `<b class="request-count">${pendingRequests}</b>` : ""}</button>
-        ${isAdmin ? `<button class="platform-button ${state.view === "billing" ? "active" : ""}" type="button" data-workspace-view="billing">${icon("credit")}<span>Plans & billing</span></button>` : ""}
+        ${user.isOwner ? `<button class="platform-button ${reviewingAccounts ? "active" : ""}" type="button" data-workspace-view="accounts">${icon("users")}<span>Manage accounts</span></button>` : ""}
         <button class="platform-button" type="button" data-home>${icon("chart")}<span>Home</span></button>
       </nav>
       <div class="sidebar-spacer"></div>
-      ${isAdmin ? `<div class="pilot-card"><strong>${subscription.trialDaysLeft} days remain in institutional pilot</strong><span>Billing and renewal are managed by the organization.</span><div class="pilot-progress"><i></i></div></div>` : `<div class="pilot-card student-access-card"><strong>Institutional access active</strong><span>Covered by ${escapeHtml(organization.name)}. No individual payment required.</span>${icon("shield")}</div>`}
       <div class="protected-profile"><div class="alias-avatar">${escapeHtml(user.alias.replaceAll(/[^A-Z]/gi, "").slice(0,2).toUpperCase())}</div><div class="protected-copy"><strong>${escapeHtml(user.alias)}</strong><span>${icon("shield")} Identity Protected</span></div></div>
     </aside>
 
@@ -331,6 +341,8 @@ function resetAccessForms() {
 }
 
 async function completeVerification(result) {
+  state.accounts = [];
+  state.accountSearch = "";
   state.token = result.token;
   sessionStorage.setItem("unifyToken", result.token);
   await loadDashboard();
@@ -419,17 +431,6 @@ document.addEventListener("click", async event => {
     return;
   }
 
-  if (target.dataset.demoRole) {
-    target.disabled = true;
-    try {
-      await loginDemo(target.dataset.demoRole);
-      toast(`${target.dataset.demoRole === "admin" ? terms().admin : terms().member} View active.`);
-    } catch (error) {
-      toast(error.message, "error");
-    }
-    return;
-  }
-
   if (target.dataset.channel) {
     state.selectedCommunity = target.dataset.channel;
     state.view = "channel";
@@ -440,6 +441,18 @@ document.addEventListener("click", async event => {
   }
 
   if (target.dataset.workspaceView) {
+    if (target.dataset.workspaceView === "accounts") {
+      target.disabled = true;
+      try {
+        const accounts = await api("/api/owner/accounts");
+        if (!target.isConnected) return;
+        state.accounts = accounts;
+      } catch (error) {
+        toast(error.message, "error");
+        target.disabled = false;
+        return;
+      }
+    }
     state.view = target.dataset.workspaceView;
     state.mobileMenuOpen = false;
     renderWorkspace();
@@ -450,6 +463,9 @@ document.addEventListener("click", async event => {
   if (target.hasAttribute("data-home")) {
     state.page = "landing";
     state.mobileMenuOpen = false;
+    state.accounts = [];
+    state.accountSearch = "";
+    app.replaceChildren();
     renderLanding();
     window.scrollTo({ top: 0 });
     accessHeading.focus({ preventScroll: true });
@@ -459,6 +475,28 @@ document.addEventListener("click", async event => {
   if (target.hasAttribute("data-menu")) {
     state.mobileMenuOpen = !state.mobileMenuOpen;
     renderWorkspace();
+    return;
+  }
+
+  if (target.dataset.accountId) {
+    const account = state.accounts.find(item => item.id === target.dataset.accountId);
+    if (!account) return;
+    const disabled = target.dataset.accountAction === "remove";
+    if (disabled && !window.confirm(`Remove workspace access for ${account.email}? This signs them out and blocks future logins.`)) return;
+    target.disabled = true;
+    try {
+      const updated = await api(`/api/owner/accounts/${encodeURIComponent(account.id)}`, {
+        method: "PATCH",
+        body: JSON.stringify({ disabled })
+      });
+      state.accounts = state.accounts.map(item => item.id === updated.id ? updated : item);
+      const results = document.querySelector("#account-results");
+      if (results) results.innerHTML = renderAccountRows();
+      toast(disabled ? "Account access removed." : "Account access restored.");
+    } catch (error) {
+      toast(error.message, "error");
+      target.disabled = false;
+    }
     return;
   }
 
@@ -511,19 +549,13 @@ document.addEventListener("click", async event => {
     return;
   }
 
-  if (target.dataset.plan) {
-    try {
-      const result = await api("/api/subscription/select", { method: "POST", body: JSON.stringify({ plan: target.dataset.plan }) });
-      state.data.subscription = result.subscription;
-      toast(result.message);
-      renderWorkspace();
-    } catch (error) {
-      toast(error.message, "error");
-    }
-    return;
-  }
-
   if (target.hasAttribute("data-notifications")) toast("No new director audit alerts.");
+});
+
+document.addEventListener("input", event => {
+  if (event.target.id !== "account-search") return;
+  state.accountSearch = event.target.value;
+  document.querySelector("#account-results").innerHTML = renderAccountRows();
 });
 
 document.addEventListener("submit", event => {
@@ -572,7 +604,9 @@ joinForm.addEventListener("submit", async event => {
       const values = Object.fromEntries(new FormData(joinForm));
       const result = await api("/api/auth/request-code", { method: "POST", body: JSON.stringify(values) });
       document.querySelector("#verification-message").textContent = `${result.message} Workspace: ${result.organization}.`;
-      document.querySelector("#demo-code").textContent = result.demoCode;
+      const demoCodeNote = document.querySelector("#demo-code-note");
+      demoCodeNote.hidden = !result.demoCode;
+      document.querySelector("#demo-code").textContent = result.demoCode || "";
       detailsStep.hidden = true;
       verifyStep.hidden = false;
       if (!joinForm.hidden) verifyStep.querySelector("input").focus();
@@ -604,7 +638,9 @@ organizationForm.addEventListener("submit", async event => {
         body: JSON.stringify({ ...values, type: state.mode === "corporate" ? "Workplace" : "University" })
       });
       document.querySelector("#org-verification-message").textContent = `${result.message} Verified boundary: ${result.domain}.`;
-      document.querySelector("#org-demo-code").textContent = result.demoCode;
+      const demoCodeNote = document.querySelector("#org-demo-code-note");
+      demoCodeNote.hidden = !result.demoCode;
+      document.querySelector("#org-demo-code").textContent = result.demoCode || "";
       detailsStep.hidden = true;
       verifyStep.hidden = false;
       if (!organizationForm.hidden) verifyStep.querySelector("input").focus();

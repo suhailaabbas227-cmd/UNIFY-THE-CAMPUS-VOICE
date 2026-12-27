@@ -6,7 +6,7 @@ UNIFY is a dependency-free, server-backed campus community prototype for univers
 
 ## Run locally
 
-Requirements: Node.js 18 or newer.
+Requirements: Node.js 22.12 or newer.
 
 ```powershell
 npm start
@@ -29,7 +29,7 @@ The access page supports two organization types:
 - **University Campus:** `@nu.edu.pk`, with Student and Dean terminology.
 - **Corporate Workplace:** `@acme.com`, with Employee and HR Director terminology.
 
-Students and employees use **Log in** and verify an institutional email to enter an existing workspace. Individual access is covered by the institution. In the workspace, use the member and director views to demonstrate each role.
+Students, employees, and administrators use **Log in** and verify ownership of their exact institutional email to enter an existing workspace. The server grants administrator access only to exact emails in the operator's approved list for the user's institution.
 
 The director view demonstrates:
 
@@ -41,7 +41,7 @@ The director view demonstrates:
 - IPC channel isolation; and
 - active worker-thread telemetry.
 
-The access form displays the prototype verification code so the full flow can be demonstrated without an email provider.
+Verification codes are random, expire after 10 minutes, are single-use, and are sent to the submitted inbox. The API does not return the code unless local demo mode has been explicitly enabled.
 
 ### Admin-approved community creation
 
@@ -51,7 +51,24 @@ Administrators also have a protected **Create approved community** form. This di
 
 ### Create a university or workplace workspace
 
-Choose **Admin sign up**, then enter the institution name, short code, and official email domain. UNIFY validates only the part after `@`, so university-specific local formats remain flexible. For example, `name.id.campuslocation@iqra.edu.pk` is accepted when the registered domain is `iqra.edu.pk`. The first verified institutional user becomes the workspace administrator.
+Once the UNIFY operator adds the institution-approved email to `APPROVED_ADMIN_EMAILS` or `WORKSPACE_OWNER_EMAILS`, choose **Admin sign up** and enter the workspace details. Enter the code delivered to the approved inbox to finish creating the workspace.
+
+For an existing workspace, the approved administrator uses **Log in** with that email. This also works when an earlier signup created the workspace or the approved inbox already has a member account. Existing accounts absent from the approved list have member permissions even if their records previously said admin.
+
+## Authentication configuration
+
+Set these environment variables before using login in a deployed environment:
+
+- `RESEND_API_KEY`: API key used to deliver one-time codes.
+- `AUTH_FROM_EMAIL`: verified sender address, for example `UNIFY <login@example.edu>`.
+- `APPROVED_ADMIN_EMAILS`: comma-separated exact institutional email addresses approved to administer their respective workspaces.
+- `WORKSPACE_OWNER_EMAILS`: comma-separated exact institutional email addresses approved to own their respective workspaces. Owners inherit administrator access. Set these lists on the server and restart after changing them. With both lists empty, accounts receive member access.
+
+For a standalone local demo, set `ALLOW_DEMO_AUTH=true`. In that mode the form shows the random one-time code. Netlify and production-mode servers require email delivery.
+
+### Review workspace accounts
+
+An approved owner can open **Manage accounts** to search signup names and emails within their workspace. The list shows recorded inbox verification and flags members previously marked as administrators. Use **Remove access** to sign the member out and block future sign-ins. **Restore access** lets them sign in with a fresh code. Prior posts and complaints remain linked to their account.
 
 ## Privacy boundary
 
@@ -79,8 +96,6 @@ These concepts are demonstrated by the server implementation and documented for 
 - **Users:** students and employees.
 - **Customers:** universities, offices, deans, directors, and HR teams.
 - **Value:** domain-locked access, protected identities, structured discussion, asynchronous review, and logged accountability.
-- **Revenue:** a 30-day pilot followed by monthly, six-month, or annual institution-paid licensing.
-- **Pilot metrics:** verified activation, weekly participation, median director response time, resolution rate, and perceived safety.
 
 ## Production hardening
 
@@ -88,11 +103,10 @@ This repository is a course prototype, not yet a production privacy system. A re
 
 1. Replace JSON persistence with PostgreSQL and transactional migrations.
 2. Encrypt sensitive identity data and manage keys outside the repository.
-3. Use a transactional email provider with expiring, hashed verification codes.
+3. Move verification records and rate limits to a shared, durable store when deploying multiple server instances.
 4. Store sessions securely with HTTP-only cookies, CSRF protection, and durable session revocation.
 5. Add SSO, granular administrative roles, immutable audit logs, rate limits, and abuse reporting.
 6. Add backup recovery, retention controls, compliance review, and automated security testing.
-7. Connect an institution-ready payment provider.
 
 ## Deployment
 
@@ -100,7 +114,13 @@ The repository is configured for Netlify:
 
 - static files are published from `public/`;
 - `/api/*` requests are rewritten to `netlify/functions/api.js`;
-- the existing Node HTTP API is wrapped with `serverless-http`; and
+- the existing Node HTTP API is wrapped with `serverless-http` and uses Netlify Blobs for workspace and sign-in state; and
 - Netlify runs the smoke test suite before publishing.
 
-For this course/demo deployment, writes use Netlify's temporary function storage and may reset when a function instance is replaced. Before production use, move persistence and sessions to PostgreSQL or another durable managed database as described above.
+The Netlify function uses a site-wide blob store named `unify-workspace`. Conditional writes prevent simultaneous requests from overwriting each other's changes. The standalone server continues to use its local JSON file and in-memory sessions.
+
+### Restore a saved workspace account to Netlify
+
+Run `node tools/export-workspace-account.js <institutional-email>` to export one saved workspace and account from the local database. Set the output as `UNIFY_WORKSPACE_RESTORE` in the Netlify project's production Functions environment. The first API request imports the record. The import preserves existing accounts and can be removed from the environment once the workspace appears in `/api/organizations`.
+
+Set the institution-approved admin email in `APPROVED_ADMIN_EMAILS` or `WORKSPACE_OWNER_EMAILS`, along with `RESEND_API_KEY` and `AUTH_FROM_EMAIL` for production email OTPs. Deploy after setting these values. The saved role is historical and the restored account still needs its inbox code at sign-in.
