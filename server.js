@@ -10,6 +10,9 @@ const DB_PATH = path.resolve(process.env.DATA_FILE || path.join(__dirname, "data
 const requestState = new AsyncLocalStorage();
 const SCHEMA_VERSION = 5;
 const COMPLAINT_COMMUNITY_ID = "complaints-box";
+const IQRA_DOMAIN = "iqra.edu.pk";
+// Match the saved administrator's normalized address without publishing the student ID.
+const IQRA_ADMIN_EMAIL_SHA256 = "f7b877fe9bdbee8d84678c40f5f2e8ea00b1d22ce35b3c74f796e3316cf395b1";
 const OTP_TTL_MS = 10 * 60 * 1000;
 const OTP_MAX_ATTEMPTS = 5;
 const OTP_REQUEST_WINDOW_MS = 15 * 60 * 1000;
@@ -393,26 +396,33 @@ function readJson(req) {
 function publicUser(user) {
   const email = normalizeEmail(user.email);
   const organization = getOrganization(user);
-  const belongsToWorkspace = organization?.domains.includes(emailDomain(email)) === true;
-  const isOwner = belongsToWorkspace && workspaceOwnerEmails.has(email);
-  // Older workspaces could assign the admin role during self-signup.
-  const isAdmin = isOwner || (belongsToWorkspace && approvedAdminEmails.has(email));
+  const domain = emailDomain(email);
+  const isIqra = organization?.domains.includes(IQRA_DOMAIN);
+  // Never trust a stored legacy role, the submitted name, or the format of an ID for admin access.
+  const isAdmin = organization?.domains.includes(domain) && (isIqra
+    ? crypto.createHash("sha256").update(email).digest("hex") === IQRA_ADMIN_EMAIL_SHA256
+    : approvedAdminEmails.has(email) || workspaceOwnerEmails.has(email));
+  const memberRole = isIqra && !email.split("@")[0].includes(".") ? "member" : "student";
   return {
     id: user.id,
     name: user.name,
     email: user.email,
-    role: isAdmin ? "admin" : "student",
-    isOwner,
+    role: isAdmin ? "admin" : memberRole,
+    isOwner: Boolean(isAdmin && workspaceOwnerEmails.has(email)),
     alias: user.alias,
     organizationId: user.organizationId
   };
 }
 
-function getAuthenticatedUser(req) {
-  const { database, sessions } = requestState.getStore();
+function sessionKey(req) {
   const header = req.headers.authorization || "";
   const token = header.startsWith("Bearer ") ? header.slice(7) : "";
-  const session = sessions.get(crypto.createHash("sha256").update(token).digest("hex"));
+  return crypto.createHash("sha256").update(token).digest("hex");
+}
+
+function getAuthenticatedUser(req) {
+  const { database, sessions } = requestState.getStore();
+  const session = sessions.get(sessionKey(req));
   const user = session?.expiresAt > Date.now() && database.users.find(item => item.id === session.userId);
   return user && !user.disabledAt ? publicUser(user) : null;
 }
@@ -440,12 +450,13 @@ function authorAlias(userId) {
   return database.users.find(user => user.id === userId)?.alias || "Anonymous member";
 }
 
-function serializePost(post) {
+function serializePost(post, viewer) {
+  const { authorId, organizationId, openedBy, endorsedBy = [], ...details } = post;
   return {
-    ...post,
-    author: authorAlias(post.authorId),
-    authorId: undefined,
-    organizationId: undefined
+    ...details,
+    author: authorAlias(authorId),
+    isMine: authorId === viewer.id,
+    endorsed: endorsedBy.includes(viewer.id)
   };
 }
 
@@ -620,7 +631,7 @@ function dashboardFor(user) {
     user,
     organization,
     communities: organizationCommunities,
-    posts: organizationPosts.map(serializePost),
+    posts: organizationPosts.map(post => serializePost(post, user)),
     stats: {
       verifiedMembers: orgUsers.length + 1876,
       openReports,
@@ -631,7 +642,14 @@ function dashboardFor(user) {
 }
 
 async function handleApi(req, res, url) {
-  const { database, pendingVerifications } = requestState.getStore();
+  const { database, pendingVerifications, sessions } = requestState.getStore();
+  // Prefer an existing or restored workspace, including its original account and post IDs.
+  if (!database.organizations.some(org => org.domains.includes(IQRA_DOMAIN))) {
+    database.organizations.push({
+      id: "org-iqra", name: "Iqra University", shortName: "IU", type: "University",
+      domains: [IQRA_DOMAIN], accent: "#2563EB"
+    });
+  }
   if (req.method === "GET" && url.pathname === "/api/health") {
     return sendJson(res, 200, { ok: true, service: "UNIFY API" });
   }
@@ -765,6 +783,11 @@ async function handleApi(req, res, url) {
       saveDatabase();
     }
     return sendJson(res, 200, { token: issueSession(user), user: publicUser(user) });
+  }
+
+  if (req.method === "POST" && url.pathname === "/api/auth/logout") {
+    sessions.delete(sessionKey(req));
+    return sendJson(res, 200, { ok: true });
   }
 
   if (req.method === "GET" && url.pathname === "/api/dashboard") {
@@ -948,7 +971,7 @@ async function handleApi(req, res, url) {
     };
     database.posts.unshift(post);
     saveDatabase();
-    return sendJson(res, 201, serializePost(post));
+    return sendJson(res, 201, serializePost(post, user));
   }
 
   const upvoteMatch = url.pathname.match(/^\/api\/posts\/([^/]+)\/upvote$/);
@@ -960,9 +983,20 @@ async function handleApi(req, res, url) {
     if (post.communityId === COMPLAINT_COMMUNITY_ID) {
       return sendJson(res, 400, { error: "The complaints channel is reserved for complaint review, not endorsements." });
     }
-    post.upvotes += 1;
-    saveDatabase();
-    return sendJson(res, 200, { id: post.id, upvotes: post.upvotes });
+    // Older posts only recorded totals. Preserve those counts as endorsements are added.
+    post.endorsedBy ??= [];
+    if (!post.endorsedBy.includes(user.id)) {
+      post.endorsedBy.push(user.id);
+      post.upvotes += 1;
+      try {
+        saveDatabase();
+      } catch (error) {
+        post.endorsedBy.pop();
+        post.upvotes -= 1;
+        throw error;
+      }
+    }
+    return sendJson(res, 200, { id: post.id, upvotes: post.upvotes, endorsed: true });
   }
 
   const openReportMatch = url.pathname.match(/^\/api\/admin\/reports\/([^/]+)\/open$/);
@@ -978,7 +1012,7 @@ async function handleApi(req, res, url) {
       post.openedBy = user.id;
       saveDatabase();
     }
-    return sendJson(res, 200, serializePost(post));
+    return sendJson(res, 200, serializePost(post, user));
   }
 
   if (req.method === "GET" && url.pathname === "/api/admin/identities") {
@@ -1015,7 +1049,7 @@ async function handleApi(req, res, url) {
     if (!post || !allowed.includes(body.status)) return sendJson(res, 400, { error: "Invalid report or status." });
     post.status = body.status;
     saveDatabase();
-    return sendJson(res, 200, serializePost(post));
+    return sendJson(res, 200, serializePost(post, user));
   }
 
   if (req.method === "GET" && url.pathname === "/api/admin/telemetry") {

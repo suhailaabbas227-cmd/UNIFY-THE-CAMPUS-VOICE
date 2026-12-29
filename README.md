@@ -29,7 +29,9 @@ The access page supports two organization types:
 - **University Campus:** `@nu.edu.pk`, with Student and Dean terminology.
 - **Corporate Workplace:** `@acme.com`, with Employee and HR Director terminology.
 
-Students, employees, and administrators use **Log in** and verify ownership of their exact institutional email to enter an existing workspace. The server grants administrator access only to exact emails in the operator's approved list for the user's institution.
+Students, employees, and administrators use **Log in** and verify ownership of their institutional email. **Home** opens **My Activity**, which shows the signed-in account's own messages and complaints with their current status. Each account can endorse a discussion once. Existing totals are retained because older posts have no record of individual voters.
+
+The Iqra University workspace accepts `@iqra.edu.pk` addresses. Only the saved administrator's exact email, matched using `IQRA_ADMIN_EMAIL_SHA256` in `server.js`, has admin access. Other addresses with a dot before the @ sign are labeled Student. Plain names are labeled Member. Both have the same member permissions.
 
 The director view demonstrates:
 
@@ -53,7 +55,7 @@ Administrators also have a protected **Create approved community** form. This di
 
 Once the UNIFY operator adds the institution-approved email to `APPROVED_ADMIN_EMAILS` or `WORKSPACE_OWNER_EMAILS`, choose **Admin sign up** and enter the workspace details. Enter the code delivered to the approved inbox to finish creating the workspace.
 
-For an existing workspace, the approved administrator uses **Log in** with that email. This also works when an earlier signup created the workspace or the approved inbox already has a member account. Existing accounts absent from the approved list have member permissions even if their records previously said admin.
+For an existing workspace, the approved administrator uses **Log in** with that email. This also works when an earlier signup created the workspace or the approved inbox already has a member account. A previously saved role cannot grant administrator access by itself.
 
 ## Authentication configuration
 
@@ -62,7 +64,7 @@ Set these environment variables before using login in a deployed environment:
 - `RESEND_API_KEY`: API key used to deliver one-time codes.
 - `AUTH_FROM_EMAIL`: verified sender address, for example `UNIFY <login@example.edu>`.
 - `APPROVED_ADMIN_EMAILS`: comma-separated exact institutional email addresses approved to administer their respective workspaces.
-- `WORKSPACE_OWNER_EMAILS`: comma-separated exact institutional email addresses approved to own their respective workspaces. Owners inherit administrator access. Set these lists on the server and restart after changing them. With both lists empty, accounts receive member access.
+- `WORKSPACE_OWNER_EMAILS`: comma-separated exact institutional email addresses approved to own their respective workspaces. Set both lists on the server and restart after changing them. At Iqra, only the saved administrator can receive owner access, and neither list can grant another account admin access. In other workspaces, owners inherit administrator access and empty lists give everyone member access.
 
 For a standalone local demo, set `ALLOW_DEMO_AUTH=true`. In that mode the form shows the random one-time code. Netlify and production-mode servers require email delivery.
 

@@ -11,7 +11,7 @@ const state = {
   page: "landing",
   mode: sessionStorage.getItem("unifyMode") || "campus",
   data: null,
-  view: "channel",
+  view: "activity",
   selectedCommunity: "complaints-box",
   identities: [],
   communityRequests: [],
@@ -31,7 +31,7 @@ const terminology = {
     adminLower: "dean",
     collective: "campus",
     domain: "@iqra.edu.pk",
-    email: "student@iqra.edu.pk",
+    email: "name.id@iqra.edu.pk",
     organization: "Iqra University"
   },
   corporate: {
@@ -130,21 +130,45 @@ function identityFor(postId) {
   return state.identities.find(item => item.postId === postId);
 }
 
+function endorseButton(post) {
+  return `<button class="endorse-button" type="button" data-upvote="${post.id}" aria-pressed="${post.endorsed}" ${post.endorsed ? "disabled" : ""}>${icon("heart")}<span>${post.endorsed ? "Endorsed" : "Endorse"} · ${post.upvotes}</span></button>`;
+}
+
 function postCard(post, community) {
   const identity = state.data.user.role === "admin" ? identityFor(post.id) : null;
   const isComplaint = community.kind === "complaint";
   const wasOpened = ["Opened", "Resolved", "Closed"].includes(post.status);
   return `<article class="post-card ${isComplaint ? "complaint-card" : ""} ${isComplaint && wasOpened ? "complaint-opened" : ""}" data-post-id="${post.id}">
-    <div class="post-head"><div class="alias-avatar">${escapeHtml(post.author.replaceAll(/[^A-Z]/gi, "").slice(0, 2).toUpperCase())}</div><div class="post-author"><strong>${escapeHtml(post.author)}</strong><span>Verified member · ${formatDate(post.createdAt)}</span></div><span class="ticket-id">${escapeHtml(post.ticketId || "#UN-PENDING")}</span></div>
+    <div class="post-head"><div class="alias-avatar">${escapeHtml(post.author.replaceAll(/[^A-Z]/gi, "").slice(0, 2).toUpperCase())}</div><div class="post-author"><strong>${escapeHtml(post.author)}</strong><span>${state.view === "activity" ? escapeHtml(community.name) : "Verified member"} · ${formatDate(post.createdAt)}</span></div><span class="ticket-id">${escapeHtml(post.ticketId || "#UN-PENDING")}</span></div>
     ${identity ? `<div class="real-identity-inline">${icon("eye")} <strong>${escapeHtml(identity.name)}</strong> · <span class="mono">${escapeHtml(identity.email)}</span></div>` : ""}
     <h3>${escapeHtml(post.title)}</h3><p>${escapeHtml(post.content)}</p>
     <div class="post-footer">
-      ${isComplaint ? `<span class="complaint-label">${icon("shield")} Protected complaint</span>` : `<button class="endorse-button" type="button" data-upvote="${post.id}">${icon("heart")}<span>${post.upvotes} endorse</span></button>`}
+      ${isComplaint ? `<span class="complaint-label">${icon("shield")} Protected complaint</span>` : endorseButton(post)}
       <span class="category-tag">${escapeHtml(post.category)}</span>
       ${isComplaint && state.data.user.role === "admin" && !wasOpened ? `<button class="open-complaint-button" type="button" data-open-complaint="${post.id}">${icon("eye")} Open complaint</button>` : ""}
       <span class="status-pill ${statusClass(post.status)}">${escapeHtml(post.status)}</span>
     </div>
   </article>`;
+}
+
+function renderActivityContent() {
+  const communities = new Map(state.data.communities.map(community => [community.id, community]));
+  const mine = state.data.posts.filter(post => post.isMine);
+  const groups = [
+    { kind: "discussion", title: "Messages", icon: "message", channel: "general-townhall", empty: "You haven't posted any messages yet." },
+    { kind: "complaint", title: "Complaints", icon: "shield", channel: "complaints-box", empty: "You haven't submitted any complaints." }
+  ];
+  return groups.map(group => {
+    const posts = mine.filter(post => communities.get(post.communityId)?.kind === group.kind);
+    const channel = communities.get(group.channel);
+    return `<section class="activity-section">
+      <h2>${icon(group.icon)} ${group.title} <span>${posts.length}</span></h2>
+      <div class="feed">${posts.length
+        ? posts.map(post => postCard(post, communities.get(post.communityId))).join("")
+        : `<div class="activity-empty"><p>${group.empty}</p>${channel ? `<button type="button" data-channel="${channel.id}">Go to ${escapeHtml(channel.name)} ${icon("chevron")}</button>` : ""}</div>`}
+      </div>
+    </section>`;
+  }).join("");
 }
 
 function channelComposer(community) {
@@ -208,7 +232,7 @@ function renderAccountRows() {
   if (!accounts.length) return `<p class="empty-copy">${query ? "No accounts match your search." : "No accounts found."}</p>`;
 
   return accounts.map(account => {
-    const roleLabel = account.isOwner ? "Owner" : account.role === "admin" ? "Approved admin" : "Member";
+    const roleLabel = account.isOwner ? "Owner" : account.role === "admin" ? "Approved admin" : account.role === "member" ? "Member" : terms().member;
     const blocked = Boolean(account.disabledAt);
     const action = blocked ? "Restore access" : "Remove access";
     const canChangeAccess = blocked || account.role !== "admin";
@@ -260,11 +284,25 @@ function renderWorkspace() {
   const pendingRequests = state.communityRequests.filter(request => request.status === "Pending").length;
   const community = communities.find(item => item.id === state.selectedCommunity) || communities[0];
   const reviewingAccounts = user.isOwner && state.view === "accounts";
-  const viewTitle = reviewingAccounts ? "Manage accounts" : state.view === "requests"
-    ? (isAdmin ? "Create / Approve Communities" : "Request a Community") : community.name;
-  const viewCopy = state.view === "channel" ? `${formatNumber(community.members)} verified members · ${community.activeNow} active now` : "UNIFY institutional workspace";
-  const content = reviewingAccounts ? renderAccountsContent() : state.view === "requests"
-    ? renderRequestsContent() : renderChannelContent();
+  const home = state.view === "activity";
+  const profileRole = isAdmin ? "Admin" : user.role === "member" ? "Member" : t.member;
+  let viewTitle, content;
+  let viewCopy = "UNIFY institutional workspace";
+  if (home) {
+    viewTitle = "My Activity";
+    viewCopy = "Your messages and complaints";
+    content = renderActivityContent();
+  } else if (reviewingAccounts) {
+    viewTitle = "Manage accounts";
+    content = renderAccountsContent();
+  } else if (state.view === "requests") {
+    viewTitle = isAdmin ? "Create / Approve Communities" : "Request a Community";
+    content = renderRequestsContent();
+  } else {
+    viewTitle = community.name;
+    viewCopy = `${formatNumber(community.members)} verified members · ${community.activeNow} active now`;
+    content = renderChannelContent();
+  }
   accessPage.hidden = true;
   app.hidden = false;
   skipLink.href = "#main-content";
@@ -273,16 +311,17 @@ function renderWorkspace() {
     <aside class="workspace-sidebar ${state.mobileMenuOpen ? "open" : ""}" aria-label="Workspace navigation">
       <div class="workspace-brand">${wordmark()}<button class="icon-button" type="button" data-menu aria-label="Close navigation">${icon("x")}</button></div>
       <div class="workspace-org"><strong>${escapeHtml(organization.name)}</strong><span class="domain-badge">${icon("domain")} Verified Domain: @${escapeHtml(organization.domains[0])}</span></div>
+      <button class="platform-button ${home ? "active" : ""}" type="button" data-home data-workspace-view="activity" ${home ? 'aria-current="page"' : ""}>${icon("home")}<span>Home</span></button>
       <span class="sidebar-label">Communities</span>
       <nav class="channel-list">${communities.map(sidebarChannel).join("")}</nav>
       <span class="sidebar-label">Institution</span>
       <nav class="channel-list">
         <button class="platform-button ${state.view === "requests" ? "active" : ""}" type="button" data-workspace-view="requests">${icon("plus")}<span>${isAdmin ? "Create / approve communities" : "Request a community"}</span>${isAdmin && pendingRequests ? `<b class="request-count">${pendingRequests}</b>` : ""}</button>
         ${user.isOwner ? `<button class="platform-button ${reviewingAccounts ? "active" : ""}" type="button" data-workspace-view="accounts">${icon("users")}<span>Manage accounts</span></button>` : ""}
-        <button class="platform-button" type="button" data-home>${icon("chart")}<span>Home</span></button>
       </nav>
       <div class="sidebar-spacer"></div>
-      <div class="protected-profile"><div class="alias-avatar">${escapeHtml(user.alias.replaceAll(/[^A-Z]/gi, "").slice(0,2).toUpperCase())}</div><div class="protected-copy"><strong>${escapeHtml(user.alias)}</strong><span>${icon("shield")} Identity Protected</span></div></div>
+      <button class="platform-button" type="button" data-logout>${icon("logout")}<span>Log out</span></button>
+      <div class="protected-profile"><div class="alias-avatar">${escapeHtml(user.alias.replaceAll(/[^A-Z]/gi, "").slice(0,2).toUpperCase())}</div><div class="protected-copy"><strong>${escapeHtml(user.alias)}</strong><span>${icon("shield")} ${profileRole} · Identity Protected</span></div></div>
     </aside>
 
     <section class="workspace-center">
@@ -349,7 +388,7 @@ async function completeVerification(result) {
   await loadDashboard();
   await loadDirectorData();
   state.page = "workspace";
-  state.view = result.user.role === "admin" ? "requests" : "channel";
+  state.view = state.data.user.role === "admin" ? "requests" : "activity";
   resetAccessForms();
   render();
   window.scrollTo({ top: 0 });
@@ -443,34 +482,37 @@ document.addEventListener("click", async event => {
   }
 
   if (target.dataset.workspaceView) {
-    if (target.dataset.workspaceView === "accounts") {
+    const view = target.dataset.workspaceView;
+    if (view === "accounts" || view === "activity") {
       target.disabled = true;
       try {
-        const accounts = await api("/api/owner/accounts");
+        const data = await api(view === "accounts" ? "/api/owner/accounts" : "/api/dashboard");
         if (!target.isConnected) return;
-        state.accounts = accounts;
+        if (view === "accounts") state.accounts = data;
+        else state.data = data;
       } catch (error) {
         toast(error.message, "error");
         target.disabled = false;
         return;
       }
     }
-    state.view = target.dataset.workspaceView;
+    state.view = view;
     state.mobileMenuOpen = false;
     renderWorkspace();
     window.scrollTo({ top: 0, behavior: "smooth" });
     return;
   }
 
-  if (target.hasAttribute("data-home")) {
-    state.page = "landing";
-    state.mobileMenuOpen = false;
-    state.accounts = [];
-    state.accountSearch = "";
-    app.replaceChildren();
-    renderLanding();
-    window.scrollTo({ top: 0 });
-    accessHeading.focus({ preventScroll: true });
+  if (target.hasAttribute("data-logout")) {
+    target.disabled = true;
+    try {
+      await api("/api/auth/logout", { method: "POST" });
+      sessionStorage.removeItem("unifyToken");
+      window.location.reload();
+    } catch (error) {
+      toast(error.message, "error");
+      target.disabled = false;
+    }
     return;
   }
 
@@ -539,13 +581,19 @@ document.addEventListener("click", async event => {
   }
 
   if (target.dataset.upvote) {
+    if (target.disabled) return;
     target.disabled = true;
     try {
       const result = await api(`/api/posts/${target.dataset.upvote}/upvote`, { method: "POST" });
       const post = state.data.posts.find(item => item.id === result.id);
-      post.upvotes = result.upvotes;
-      renderWorkspace();
+      if (post) {
+        post.upvotes = result.upvotes;
+        post.endorsed = result.endorsed;
+        const button = app.querySelector(`[data-upvote="${post.id}"]`);
+        if (button) button.outerHTML = endorseButton(post);
+      }
     } catch (error) {
+      target.disabled = false;
       toast(error.message, "error");
     }
     return;
@@ -667,6 +715,7 @@ async function initialize() {
         await loadDashboard();
         await loadDirectorData();
         state.page = "workspace";
+        state.view = state.data.user.role === "admin" ? "requests" : "activity";
       } catch {
         state.token = "";
         sessionStorage.removeItem("unifyToken");

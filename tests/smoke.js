@@ -1,3 +1,4 @@
+const assert = require("node:assert/strict");
 const { spawn } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -45,18 +46,43 @@ async function json(response) {
   return body;
 }
 
-async function loginWithVerifiedEmail(email, name) {
+async function loginWithVerifiedEmail(email, name, claims = {}) {
   const challenge = await json(await request("/api/auth/request-code", {
     method: "POST",
-    body: JSON.stringify({ email, name })
+    body: JSON.stringify({ email, name, ...claims })
   }));
   if (!/^\d{6}$/.test(challenge.demoCode || "")) {
     throw new Error("Local test mode did not return a random six-digit verification code.");
   }
   return json(await request("/api/auth/verify", {
     method: "POST",
-    body: JSON.stringify({ email, code: challenge.demoCode })
+    body: JSON.stringify({ email, code: challenge.demoCode, ...claims })
   }));
+}
+
+function checkPublicPost(post) {
+  assert.equal(typeof post.isMine, "boolean");
+  assert.equal(typeof post.endorsed, "boolean");
+  for (const key of ["authorId", "endorsedBy", "openedBy"]) assert.ok(!(key in post), key);
+}
+
+async function checkEndorsements(thread, existing, authorToken, voterToken) {
+  const endorse = async (token, id = thread.id) =>
+    json(await request(`/api/posts/${id}/upvote`, { method: "POST" }, token));
+
+  const expected = { id: thread.id, upvotes: 1, endorsed: true };
+  const attempts = await Promise.all([endorse(voterToken), endorse(voterToken)]);
+  for (const result of attempts) assert.deepEqual(result, expected);
+  const anotherSession = await loginWithVerifiedEmail("NOT.AN.ADMIN@nu.edu.pk", "Another name");
+  assert.deepEqual(await endorse(anotherSession.token), expected);
+  assert.equal((await request("/api/auth/logout", { method: "POST" }, anotherSession.token)).status, 200);
+  assert.equal((await request("/api/dashboard", {}, anotherSession.token)).status, 401);
+
+  const byAuthor = await json(await request("/api/dashboard", {}, authorToken));
+  assert.equal(byAuthor.posts.find(post => post.id === thread.id).endorsed, false);
+  assert.equal((await endorse(authorToken)).upvotes, 2);
+  assert.equal((await endorse(voterToken)).upvotes, 2);
+  assert.equal((await endorse(voterToken, existing.id)).upvotes, existing.upvotes + 1);
 }
 
 async function run() {
@@ -68,8 +94,8 @@ async function run() {
       DATA_FILE: databasePath,
       NODE_ENV: "test",
       ALLOW_DEMO_AUTH: "true",
-      APPROVED_ADMIN_EMAILS: ` ${approvedAdminEmail.toUpperCase()}, ${approvedOnboardingEmail} `,
-      WORKSPACE_OWNER_EMAILS: ownerEmail
+      APPROVED_ADMIN_EMAILS: ` ${approvedAdminEmail.toUpperCase()}, ${approvedOnboardingEmail}, instructor@iqra.edu.pk `,
+      WORKSPACE_OWNER_EMAILS: `${ownerEmail}, instructor@iqra.edu.pk`
     },
     stdio: ["ignore", "pipe", "pipe"]
   });
@@ -94,6 +120,14 @@ async function run() {
       body: JSON.stringify({ role: "admin", mode: "campus" })
     });
     if (removedDemoLogin.status !== 404) throw new Error("The insecure demo-role login endpoint is still available.");
+
+    for (const [address, role] of [["instructor", "member"], ["student.123.isb", "student"]]) {
+      const login = await loginWithVerifiedEmail(`${address}@iqra.edu.pk`, "Administrator", { role: "admin", isOwner: true });
+      assert.equal(login.user.role, role);
+      assert.equal(login.user.isOwner, false);
+      assert.equal((await request("/api/admin/identities", {}, login.token)).status, 403);
+      assert.equal((await request("/api/owner/accounts", {}, login.token)).status, 403);
+    }
 
     const studentLogin = await loginWithVerifiedEmail("sana.malik@nu.edu.pk", "Sana Malik");
     const studentToken = studentLogin.token;
@@ -139,6 +173,21 @@ async function run() {
     if (report.authorId || report.author !== dashboard.user.alias) {
       throw new Error("Public report response leaked or omitted identity information.");
     }
+
+    const thread = await json(await request("/api/posts", {
+      method: "POST",
+      body: JSON.stringify({ communityId: "general-townhall", title: "Town hall", content: "When is the next meeting?" })
+    }, studentToken));
+    for (const post of [thread, report]) {
+      checkPublicPost(post);
+      assert.equal(post.isMine, true);
+      assert.equal(post.endorsed, false);
+    }
+    const existing = dashboard.posts.find(post => post.communityId === "general-townhall");
+    await checkEndorsements(thread, existing, studentToken, sameDomainLogin.token);
+    const peer = await json(await request("/api/dashboard", {}, sameDomainLogin.token));
+    assert.ok(peer.posts.every(post => post.isMine === false));
+    assert.equal(peer.posts.find(post => post.id === thread.id).endorsed, true);
 
     const communityRequest = await json(await request("/api/community-requests", {
       method: "POST",
@@ -213,6 +262,15 @@ async function run() {
       body: JSON.stringify({ status: "In Review" })
     }, adminToken));
     if (updated.status !== "In Review") throw new Error("Admin workflow update failed.");
+    for (const post of [opened, updated]) {
+      checkPublicPost(post);
+      assert.equal(post.isMine, false);
+    }
+    const refreshed = await json(await request("/api/dashboard", {}, studentToken));
+    refreshed.posts.forEach(checkPublicPost);
+    const mine = refreshed.posts.filter(post => post.isMine);
+    assert.deepEqual(mine.map(post => post.id).sort(), [existing.id, thread.id, report.id].sort());
+    assert.equal(mine.find(post => post.id === report.id).status, "In Review");
 
     const telemetry = await json(await request("/api/admin/telemetry", {}, adminToken));
     if (telemetry.rbac.status !== "Enforced" || telemetry.ipc.channels < 4) {
@@ -324,6 +382,10 @@ async function run() {
 
     console.log("✓ Server health and the static logo are available");
     console.log("✓ Demo role-switch login is unavailable");
+    console.log("✓ Iqra staff and students receive member or student access regardless of claimed privileges");
+    console.log("✓ Endorsements count once per account across concurrent requests and sessions");
+    console.log("✓ Signing out revokes only the selected session");
+    console.log("✓ My Activity distinguishes personal threads and complaints without exposing account IDs");
     console.log("✓ A same-domain member using the administrator's name receives member access");
     console.log("✓ Previously assigned admin roles require explicit approval");
     console.log("✓ A newly approved administrator can use an existing member account");

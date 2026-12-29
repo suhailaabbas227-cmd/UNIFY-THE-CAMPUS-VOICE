@@ -100,6 +100,22 @@ async function run() {
     assert.equal(dashboard.status, 200);
     assert.equal((await dashboard.json()).organization.id, organization.id);
     assert.equal((await request("/api/admin/identities", undefined, login.token)).status, 200);
+
+    const thread = await (await request("/api/posts", {
+      communityId: "general-townhall", title: "Campus update", content: "The library opens at 9 am."
+    }, login.token)).json();
+    const endorse = () => request(`/api/posts/${thread.id}/upvote`, {}, login.token);
+    assert.equal((await endorse()).status, 200);
+    const afterVote = version;
+    assert.equal((await (await endorse()).json()).upvotes, 1);
+    assert.equal(version, afterVote);
+    const refreshed = await (await request("/api/dashboard", undefined, login.token)).json();
+    const post = refreshed.posts.find(item => item.id === thread.id);
+    assert.equal(post.isMine, true);
+    assert.equal(post.endorsed, true);
+    assert.equal(post.upvotes, 1);
+    assert.ok(!("endorsedBy" in post));
+    console.log("✓ Netlify retains endorsements and ignores repeat votes without rewriting the workspace");
     console.log("✓ Netlify restores the workspace and shares OTPs and sessions across requests");
     console.log("✓ Conflicting writes cannot overwrite the saved workspace");
   } finally {

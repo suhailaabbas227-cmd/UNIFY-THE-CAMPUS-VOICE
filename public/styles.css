@@ -417,6 +417,7 @@ svg { width: 1.25rem; height: 1.25rem; fill: none; stroke: currentColor; stroke-
 .workspace-sidebar {
   min-width: 0;
   height: 100vh;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   position: sticky;
@@ -455,6 +456,8 @@ svg { width: 1.25rem; height: 1.25rem; fill: none; stroke: currentColor; stroke-
 .channel-button .unread { width: 7px; height: 7px; margin-left: auto; background: #60a5fa; border-radius: 50%; }
 .request-count { min-width: 20px; margin-left: auto; padding: 2px 6px; color: var(--navy); background: #5eead4; border-radius: 999px; font: 600 .65rem var(--mono); text-align: center; }
 .sidebar-spacer { flex: 1; }
+[data-home] { margin-bottom: 10px; }
+[data-logout] { margin-block: 12px 6px; }
 .protected-profile { display: flex; align-items: center; gap: 9px; padding: 14px 7px 1px; border-top: 1px solid var(--slate-700); }
 .protected-profile .alias-avatar { width: 34px; height: 34px; }
 .protected-copy { min-width: 0; }
@@ -490,6 +493,15 @@ svg { width: 1.25rem; height: 1.25rem; fill: none; stroke: currentColor; stroke-
 .security-note { display: inline-flex; align-items: center; gap: 5px; margin-top: 9px; color: var(--teal); font-size: .7rem; font-weight: 600; }
 .security-note svg { width: 14px; height: 14px; }
 .feed { display: grid; gap: 10px; }
+.activity-section + .activity-section { margin-top: 28px; }
+.activity-section h2 { display: flex; align-items: center; gap: 9px; margin-bottom: 12px; font-size: 1rem; }
+.activity-section h2 svg { color: var(--cobalt); }
+.activity-section h2 span { padding: 4px 8px; border-radius: 12px; background: var(--slate-200); color: var(--slate-700); font-size: .72rem; }
+.activity-section .post-card { min-width: 0; overflow-wrap: anywhere; }
+.activity-empty { padding: 20px; background: var(--white); border: var(--border); border-radius: var(--radius-md); font-size: .87rem; }
+.activity-empty button { display: inline-flex; align-items: center; gap: 4px; margin-top: 8px; padding: 0; color: var(--cobalt-dark); background: none; border: 0; font-weight: 600; cursor: pointer; }
+.activity-empty button:hover { text-decoration: underline; }
+.activity-empty svg { width: 15px; height: 15px; }
 .post-card { padding: 19px; background: var(--white); border: var(--border); border-radius: var(--radius-md); transition: border-color .16s ease; }
 .post-card:hover { border-color: var(--slate-300); }
 .post-head { display: flex; align-items: center; gap: 10px; }
@@ -503,7 +515,9 @@ svg { width: 1.25rem; height: 1.25rem; fill: none; stroke: currentColor; stroke-
 .post-card > p { margin-left: 46px; font-size: .83rem; line-height: 1.65; }
 .post-footer { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; margin: 15px 0 0 46px; padding-top: 12px; border-top: var(--border); }
 .endorse-button { display: inline-flex; align-items: center; gap: 5px; padding: 4px 7px; color: var(--slate-500); background: transparent; border: 0; border-radius: 5px; cursor: pointer; font-size: .72rem; font-weight: 600; }
-.endorse-button:hover { color: var(--cobalt); background: var(--cobalt-soft); }
+.endorse-button:hover, .endorse-button[aria-pressed="true"] { color: var(--cobalt-dark); background: var(--cobalt-soft); }
+.endorse-button:disabled { cursor: default; }
+.endorse-button[aria-pressed="true"] svg { fill: currentColor; }
 .endorse-button svg { width: 15px; height: 15px; }
 .post-footer .status-pill { margin-left: auto; }
 .complaint-card { border-left: 4px solid var(--amber); }
