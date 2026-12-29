@@ -17,7 +17,7 @@ const state = {
   communityRequests: [],
   accounts: [],
   accountSearch: "",
-  accessPath: "join",
+  accessPath: "login",
   mobileMenuOpen: false
 };
 
@@ -29,10 +29,7 @@ const terminology = {
     memberLower: "student",
     admin: "Dean",
     adminLower: "dean",
-    collective: "campus",
-    domain: "@iqra.edu.pk",
-    email: "name.id@iqra.edu.pk",
-    organization: "Iqra University"
+    collective: "campus"
   },
   corporate: {
     mode: "Corporate Workplace",
@@ -41,10 +38,7 @@ const terminology = {
     memberLower: "employee",
     admin: "HR Director",
     adminLower: "HR director",
-    collective: "workplace",
-    domain: "@acme.com",
-    email: "employee@acme.com",
-    organization: "Acme Corporation"
+    collective: "workplace"
   }
 };
 
@@ -189,7 +183,7 @@ function channelComposer(community) {
 function renderChannelContent() {
   const community = state.data.communities.find(item => item.id === state.selectedCommunity) || state.data.communities[0];
   const posts = state.data.posts.filter(post => post.communityId === community.id);
-  const domain = state.data.organization.domains[0];
+  const domain = state.data.user.email.split("@")[1];
   return `<div class="channel-intro"><div class="channel-icon">${icon(community.kind === "complaint" ? "shield" : "hash")}</div><div><h2>${escapeHtml(community.name)}</h2><p>${escapeHtml(community.description)}</p><span class="security-note">${icon(community.kind === "complaint" ? "lock" : "domain")} ${community.kind === "complaint" ? "Pseudonymous identities · director audit restricted" : `Verified @${escapeHtml(domain)} members only`}</span></div></div>
     ${channelComposer(community)}
     <div class="feed">${posts.length ? posts.map(post => postCard(post, community)).join("") : `<article class="post-card"><h3>${community.kind === "complaint" ? "No complaints submitted" : "No discussions yet"}</h3><p>${community.kind === "complaint" ? "New protected complaints will appear in this queue." : "Start the first verified conversation in this community."}</p></article>`}</div>`;
@@ -279,6 +273,7 @@ function renderDirectorPanel() {
 
 function renderWorkspace() {
   const { user, organization, communities } = state.data;
+  const domain = user.email.split("@")[1];
   const t = terms();
   const isAdmin = user.role === "admin";
   const pendingRequests = state.communityRequests.filter(request => request.status === "Pending").length;
@@ -310,7 +305,7 @@ function renderWorkspace() {
   app.innerHTML = `<div class="workspace-app">
     <aside class="workspace-sidebar ${state.mobileMenuOpen ? "open" : ""}" aria-label="Workspace navigation">
       <div class="workspace-brand">${wordmark()}<button class="icon-button" type="button" data-menu aria-label="Close navigation">${icon("x")}</button></div>
-      <div class="workspace-org"><strong>${escapeHtml(organization.name)}</strong><span class="domain-badge">${icon("domain")} Verified Domain: @${escapeHtml(organization.domains[0])}</span></div>
+      <div class="workspace-org"><strong>${escapeHtml(organization.name)}</strong><span class="domain-badge">${icon("domain")} Verified Domain: @${escapeHtml(domain)}</span></div>
       <button class="platform-button ${home ? "active" : ""}" type="button" data-home data-workspace-view="activity" ${home ? 'aria-current="page"' : ""}>${icon("home")}<span>Home</span></button>
       <span class="sidebar-label">Communities</span>
       <nav class="channel-list">${communities.map(sidebarChannel).join("")}</nav>
@@ -325,7 +320,7 @@ function renderWorkspace() {
     </aside>
 
     <section class="workspace-center">
-      <header class="workspace-header"><button class="icon-button workspace-menu" type="button" data-menu aria-label="Open navigation">${icon("menu")}</button><div class="channel-heading"><h1>${escapeHtml(viewTitle)}</h1><p>${escapeHtml(viewCopy)}</p></div><div class="header-meta"><span class="encrypted-badge">${icon("lock")} ${user.role === "admin" ? `${escapeHtml(t.admin)} audit mode` : "Pseudonymous mode"}</span><span class="member-count mono">@${escapeHtml(organization.domains[0])}</span></div></header>
+      <header class="workspace-header"><button class="icon-button workspace-menu" type="button" data-menu aria-label="Open navigation">${icon("menu")}</button><div class="channel-heading"><h1>${escapeHtml(viewTitle)}</h1><p>${escapeHtml(viewCopy)}</p></div><div class="header-meta"><span class="encrypted-badge">${icon("lock")} ${user.role === "admin" ? `${escapeHtml(t.admin)} audit mode` : "Pseudonymous mode"}</span><span class="member-count mono">@${escapeHtml(domain)}</span></div></header>
       <main id="main-content" class="workspace-content">${content}</main>
     </section>
     ${renderDirectorPanel()}
@@ -340,6 +335,10 @@ function render() {
 
 function updateAccessPath() {
   const creating = state.accessPath === "create";
+  const signup = state.accessPath === "signup";
+  const campus = state.mode === "campus";
+  showVerification(joinForm, false);
+  showVerification(organizationForm, false);
   accessPage.querySelectorAll("[data-access-path]").forEach(button => {
     const selected = button.dataset.accessPath === state.accessPath;
     button.classList.toggle("active", selected);
@@ -347,37 +346,42 @@ function updateAccessPath() {
   });
   joinForm.hidden = creating;
   organizationForm.hidden = !creating;
-  accessHeading.textContent = creating ? "Create your workspace" : "Log in to UNIFY";
+  accessPage.querySelector(".access-mode").hidden = !creating && !signup;
+  document.querySelector("#member-name").hidden = !signup;
+  joinForm.elements.name.disabled = !signup;
+  document.querySelector("#domain-note").hidden = !signup;
+  document.querySelector("#request-code").textContent = signup ? "Send sign-up code" : "Send login code";
+  document.querySelector("#verify-access").textContent = signup ? "Verify and create account" : "Verify and log in";
+  joinForm.elements.email.placeholder = signup && !campus ? "you@company.com" : "you@example.edu";
+  accessHeading.textContent = creating ? "Create your workspace" : signup ? "Join your workspace" : "Log in to UNIFY";
   document.querySelector("#join-description").textContent = creating
-    ? `Register your ${state.mode === "campus" ? "university" : "workplace"} and verify its official email domain.`
-    : "Use your institutional email to join or return to your workspace.";
+    ? "Register your organization with an administrator email approved by UNIFY."
+    : signup ? `We’ll match your ${campus ? "university" : "work"} email to your registered ${campus ? "campus" : "workplace"}.`
+      : "Enter the university or work email you used to sign up.";
 }
 
 function updateAccessMode() {
-  const t = terms();
+  const campus = state.mode === "campus";
   accessPage.querySelectorAll("[data-access-mode]").forEach(button => {
     const selected = button.dataset.accessMode === state.mode;
     button.classList.toggle("active", selected);
     button.setAttribute("aria-pressed", String(selected));
   });
-  document.querySelector("#domain-note").innerHTML = `${state.mode === "campus" ? "University email domain" : "Workplace demo domain"}: <strong>${escapeHtml(t.domain)}</strong>`;
-  joinForm.elements.email.placeholder = t.email;
-  organizationForm.elements.name.placeholder = state.mode === "campus" ? "Iqra University" : "Acme Corporation";
-  organizationForm.elements.domain.placeholder = state.mode === "campus" ? "iqra.edu.pk" : "acme.com";
-  organizationForm.elements.adminName.placeholder = state.mode === "campus" ? "Director or dean name" : "HR director name";
-  organizationForm.elements.adminEmail.placeholder = state.mode === "campus" ? "name.id.campuslocation@iqra.edu.pk" : "name.id@acme.com";
+  organizationForm.elements.name.placeholder = campus ? "University name" : "Company name";
+  organizationForm.elements.domain.placeholder = campus ? "example.edu" : "company.com";
+  document.querySelector("#member-domain-label").textContent = campus ? "Student subdomain (optional)" : "Employee subdomain (optional)";
+  organizationForm.elements.memberDomain.placeholder = campus ? "students.example.edu" : "staff.company.com";
+  organizationForm.elements.adminName.placeholder = campus ? "Director or dean name" : "HR director name";
+  organizationForm.elements.adminEmail.placeholder = campus ? "admin@example.edu" : "admin@company.com";
   updateAccessPath();
 }
 
-function resetAccessForms() {
-  joinForm.reset();
-  organizationForm.reset();
-  joinForm.querySelector('[data-step="details"]').hidden = false;
-  joinForm.querySelector('[data-step="verify"]').hidden = true;
-  organizationForm.querySelector('[data-org-step="details"]').hidden = false;
-  organizationForm.querySelector('[data-org-step="verify"]').hidden = true;
-  document.querySelector("#form-error").textContent = "";
-  document.querySelector("#org-form-error").textContent = "";
+function showVerification(form, verifying) {
+  form.querySelector('[data-step="details"]').hidden = verifying;
+  form.querySelector('[data-step="verify"]').hidden = !verifying;
+  form.querySelector(".form-error").textContent = "";
+  form.elements.code.value = "";
+  form.elements.code.disabled = !verifying;
 }
 
 async function completeVerification(result) {
@@ -389,7 +393,8 @@ async function completeVerification(result) {
   await loadDirectorData();
   state.page = "workspace";
   state.view = state.data.user.role === "admin" ? "requests" : "activity";
-  resetAccessForms();
+  joinForm.reset();
+  organizationForm.reset();
   render();
   window.scrollTo({ top: 0 });
   toast(`Verified. Your protected UNIFY identity is ${result.user.alias}.`);
@@ -460,6 +465,7 @@ document.addEventListener("click", async event => {
   }
 
   if (target.dataset.accessMode) {
+    if (state.mode === target.dataset.accessMode) return;
     state.mode = target.dataset.accessMode;
     sessionStorage.setItem("unifyMode", state.mode);
     updateAccessMode();
@@ -467,8 +473,15 @@ document.addEventListener("click", async event => {
   }
 
   if (target.dataset.accessPath) {
+    if (state.accessPath === target.dataset.accessPath) return;
     state.accessPath = target.dataset.accessPath;
     updateAccessPath();
+    return;
+  }
+
+  if (target.hasAttribute("data-edit-details")) {
+    showVerification(target.form, false);
+    (target.form.elements.email || target.form.elements.adminEmail).focus();
     return;
   }
 
@@ -641,72 +654,49 @@ document.addEventListener("change", async event => {
   }
 });
 
-joinForm.addEventListener("submit", async event => {
+async function submitAccessForm(event) {
   event.preventDefault();
-  const button = event.submitter;
-  if (button) button.disabled = true;
-  const errorBox = document.querySelector("#form-error");
-  const detailsStep = joinForm.querySelector('[data-step="details"]');
-  const verifyStep = joinForm.querySelector('[data-step="verify"]');
+  const form = event.currentTarget;
+  const admin = form === organizationForm;
+  const errorBox = form.querySelector(".form-error");
+  const values = Object.fromEntries(new FormData(form));
+  const controls = accessPage.querySelectorAll("[data-access-path], [data-access-mode], .join-form button");
+  controls.forEach(button => { button.disabled = true; });
+  form.querySelectorAll("input").forEach(input => { input.readOnly = true; });
   errorBox.textContent = "";
   try {
-    if (!detailsStep.hidden) {
-      const values = Object.fromEntries(new FormData(joinForm));
-      const result = await api("/api/auth/request-code", { method: "POST", body: JSON.stringify(values) });
-      document.querySelector("#verification-message").textContent = `${result.message} Workspace: ${result.organization}.`;
-      const demoCodeNote = document.querySelector("#demo-code-note");
-      demoCodeNote.hidden = !result.demoCode;
-      document.querySelector("#demo-code").textContent = result.demoCode || "";
-      detailsStep.hidden = true;
-      verifyStep.hidden = false;
-      if (!joinForm.hidden) verifyStep.querySelector("input").focus();
-    } else {
-      const values = Object.fromEntries(new FormData(joinForm));
-      const result = await api("/api/auth/verify", { method: "POST", body: JSON.stringify(values) });
-      await completeVerification(result);
-    }
-  } catch (error) {
-    errorBox.textContent = error.message;
-  } finally {
-    if (button) button.disabled = false;
-  }
-});
-
-organizationForm.addEventListener("submit", async event => {
-  event.preventDefault();
-  const button = event.submitter;
-  if (button) button.disabled = true;
-  const errorBox = document.querySelector("#org-form-error");
-  const detailsStep = organizationForm.querySelector('[data-org-step="details"]');
-  const verifyStep = organizationForm.querySelector('[data-org-step="verify"]');
-  errorBox.textContent = "";
-  try {
-    const values = Object.fromEntries(new FormData(organizationForm));
-    if (!detailsStep.hidden) {
-      const result = await api("/api/organizations/onboard", {
-        method: "POST",
-        body: JSON.stringify({ ...values, type: state.mode === "corporate" ? "Workplace" : "University" })
-      });
-      document.querySelector("#org-verification-message").textContent = `${result.message} Verified boundary: ${result.domain}.`;
-      const demoCodeNote = document.querySelector("#org-demo-code-note");
-      demoCodeNote.hidden = !result.demoCode;
-      document.querySelector("#org-demo-code").textContent = result.demoCode || "";
-      detailsStep.hidden = true;
-      verifyStep.hidden = false;
-      if (!organizationForm.hidden) verifyStep.querySelector("input").focus();
-    } else {
+    if (!form.elements.code.disabled) {
+      const email = admin ? values.adminEmail : values.email;
       const result = await api("/api/auth/verify", {
         method: "POST",
-        body: JSON.stringify({ email: values.adminEmail, code: values.code })
+        body: JSON.stringify({ email, code: values.code })
       });
       await completeVerification(result);
+      return;
     }
+
+    const type = state.mode === "corporate" ? "Workplace" : "University";
+    const payload = admin ? { ...values, type } : { ...values, type, intent: state.accessPath };
+    const result = await api(admin ? "/api/organizations/onboard" : "/api/auth/request-code", {
+      method: "POST",
+      body: JSON.stringify(payload)
+    });
+    form.querySelector(".code-sent span").textContent = admin
+      ? result.message : `${result.organization} · ${result.message}`;
+    form.querySelector(".demo-code").hidden = !result.demoCode;
+    form.querySelector(".demo-code strong").textContent = result.demoCode || "";
+    showVerification(form, true);
   } catch (error) {
     errorBox.textContent = error.message;
   } finally {
-    if (button) button.disabled = false;
+    controls.forEach(button => { button.disabled = false; });
+    form.querySelectorAll("input").forEach(input => { input.readOnly = false; });
+    if (!form.elements.code.disabled && !accessPage.hidden) form.elements.code.focus();
   }
-});
+}
+
+joinForm.addEventListener("submit", submitAccessForm);
+organizationForm.addEventListener("submit", submitAccessForm);
 
 async function initialize() {
   try {

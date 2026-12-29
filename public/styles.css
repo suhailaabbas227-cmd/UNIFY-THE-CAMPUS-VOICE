@@ -431,7 +431,7 @@ svg { width: 1.25rem; height: 1.25rem; fill: none; stroke: currentColor; stroke-
 .workspace-brand .icon-button { display: none; color: var(--slate-400); background: transparent; border-color: var(--slate-700); }
 .workspace-org { margin: 0 2px 22px; padding: 14px; background: var(--navy-2); border: 1px solid var(--slate-700); border-radius: 10px; }
 .workspace-org strong { display: block; overflow: hidden; font: 700 .83rem var(--heading); text-overflow: ellipsis; white-space: nowrap; }
-.domain-badge { margin-top: 8px; color: #5eead4; background: rgba(13,148,136,.13); border: 1px solid rgba(94,234,212,.22); font-family: var(--mono); }
+.domain-badge { max-width: 100%; overflow-wrap: anywhere; margin-top: 8px; color: #5eead4; background: rgba(13,148,136,.13); border: 1px solid rgba(94,234,212,.22); font-family: var(--mono); }
 .sidebar-label { padding: 0 10px; margin: 8px 0 7px; color: var(--slate-500); font: 700 .68rem var(--heading); letter-spacing: .1em; text-transform: uppercase; }
 .channel-list { display: grid; gap: 2px; }
 .channel-button, .platform-button {
@@ -484,7 +484,7 @@ svg { width: 1.25rem; height: 1.25rem; fill: none; stroke: currentColor; stroke-
 .channel-heading h1 { font-size: 1.05rem; letter-spacing: -.02em; }
 .channel-heading p { margin-top: 2px; overflow: hidden; font-size: .72rem; text-overflow: ellipsis; white-space: nowrap; }
 .header-meta { display: flex; align-items: center; gap: 8px; margin-left: auto; }
-.member-count { color: var(--slate-500); font-size: .73rem; }
+.member-count { max-width: 17ch; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--slate-500); font-size: .73rem; }
 .workspace-content { max-width: 900px; margin: 0 auto; padding: 25px 26px 70px; }
 .channel-intro { display: flex; gap: 15px; padding: 22px; margin-bottom: 14px; background: var(--white); border: var(--border); border-radius: var(--radius-md); }
 .channel-icon { width: 45px; height: 45px; display: grid; place-items: center; flex: 0 0 auto; color: var(--cobalt); background: var(--cobalt-soft); border-radius: 10px; }
@@ -606,13 +606,16 @@ input:focus, textarea:focus, select:focus { border-color: var(--cobalt); box-sha
 .empty-copy { padding: 20px 0; text-align: center; font-size: .8rem; }
 
 /* Access controls and feedback */
-.access-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; background: var(--slate-100); border: var(--border); border-radius: 10px; }
-.access-switch button { min-height: 42px; padding: 7px 9px; color: var(--slate-600); background: transparent; border: 0; border-radius: 7px; cursor: pointer; font-size: .85rem; font-weight: 700; }
+.access-switch { display: grid; grid-template-columns: .72fr 1.2fr 1.08fr; gap: 4px; padding: 4px; background: var(--slate-100); border: var(--border); border-radius: 10px; }
+.access-switch button { min-height: 42px; padding: 7px 4px; color: var(--slate-600); background: transparent; border: 0; border-radius: 7px; cursor: pointer; font-size: .82rem; line-height: 1.25; text-wrap: balance; font-weight: 700; }
 .access-switch button.active { color: var(--navy); background: var(--white); box-shadow: 0 1px 4px rgba(15, 23, 42, .12); }
+.edit-details { justify-self: center; background: none; border: 0; color: var(--cobalt-dark); font-size: .82rem; font-weight: 600; cursor: pointer; }
+.edit-details:hover { text-decoration: underline; }
 .access-mode { width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-top: 20px; }
 .join-form { margin-top: 19px; }
 .form-step { display: grid; gap: 13px; }
-.two-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.two-fields { display: grid; grid-template-columns: minmax(0, 2fr) minmax(82px, 1fr); gap: 10px; }
+.two-fields label, .join-form input { min-width: 0; }
 .form-note { display: flex; align-items: start; gap: 8px; padding: 10px; background: var(--slate-50); border: var(--border); border-radius: 7px; font-size: .72rem; }
 .form-note svg { width: 15px; height: 15px; flex: 0 0 auto; color: var(--teal); margin-top: 1px; }
 .form-note strong, .demo-code strong { font-family: var(--mono); color: var(--teal); }

@@ -24,12 +24,9 @@ npm test
 
 ## Demonstration paths
 
-The access page supports two organization types:
+**Member sign up** lets students, staff and employees choose University or Workplace and enter their full name and official email. UNIFY matches the exact email domain to a registered workspace and displays its name during verification. Registration requires an active administrator account both when requesting the code and when using it. An empty workspace or a pending administrator signup cannot accept new members.
 
-- **University Campus:** `@nu.edu.pk`, with Student and Dean terminology.
-- **Corporate Workplace:** `@acme.com`, with Employee and HR Director terminology.
-
-Students, employees, and administrators use **Log in** and verify ownership of their institutional email. **Home** opens **My Activity**, which shows the signed-in account's own messages and complaints with their current status. Each account can endorse a discussion once. Existing totals are retained because older posts have no record of individual voters.
+**Log in** uses an existing account's email and a fresh verification code. **Home** opens **My Activity**, which shows the signed-in account's own messages and complaints with their current status. Each account can endorse a discussion once. Existing totals are retained because older posts have no record of individual voters.
 
 The Iqra University workspace accepts `@iqra.edu.pk` addresses. Only the saved administrator's exact email, matched using `IQRA_ADMIN_EMAIL_SHA256` in `server.js`, has admin access. Other addresses with a dot before the @ sign are labeled Student. Plain names are labeled Member. Both have the same member permissions.
 
@@ -53,7 +50,9 @@ Administrators also have a protected **Create approved community** form. This di
 
 ### Create a university or workplace workspace
 
-Once the UNIFY operator adds the institution-approved email to `APPROVED_ADMIN_EMAILS` or `WORKSPACE_OWNER_EMAILS`, choose **Admin sign up** and enter the workspace details. Enter the code delivered to the approved inbox to finish creating the workspace.
+Once the UNIFY operator adds the institution-approved email to `APPROVED_ADMIN_EMAILS` or `WORKSPACE_OWNER_EMAILS`, choose **Admin sign up** and enter the workspace details. Enter the code delivered to the approved inbox to finish creating the workspace. An approved administrator without an account can also join a preconfigured workspace through this form.
+
+Use the administrator's official domain, such as `example.edu`. When creating a workspace, you can also register a student or employee subdomain such as `students.example.edu`. Both domains then lead to the same workspace. Other subdomains remain separate. Campuses using the same exact email domain share one workspace. Member addresses can use numeric IDs, names, or dotted formats before the @ sign.
 
 For an existing workspace, the approved administrator uses **Log in** with that email. This also works when an earlier signup created the workspace or the approved inbox already has a member account. A previously saved role cannot grant administrator access by itself.
 

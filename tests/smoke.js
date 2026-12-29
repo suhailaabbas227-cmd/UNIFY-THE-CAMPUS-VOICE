@@ -9,7 +9,15 @@ const root = path.resolve(__dirname, "..");
 const databasePath = path.join(root, "data", `test-db-${crypto.randomUUID()}.json`);
 const baseUrl = `http://127.0.0.1:${port}`;
 const approvedAdminEmail = "ali.noor@nu.edu.pk";
-const approvedOnboardingEmail = "name.104.isb@iqra-test.edu.pk";
+const university = {
+  name: "Coastal University", shortName: "CU", type: "University",
+  domain: "coastal.example.edu", memberDomain: "students.coastal.example.edu",
+  adminName: "Test Director", adminEmail: "name.104.isb@coastal.example.edu"
+};
+const workplace = {
+  name: "Harbor Studio", shortName: "HS", type: "Workplace",
+  domain: "studio.example.com", adminName: "HR Director", adminEmail: "hr@studio.example.com"
+};
 const ownerEmail = "owner@nu.edu.pk";
 
 function request(pathname, options = {}, token = "") {
@@ -46,18 +54,81 @@ async function json(response) {
   return body;
 }
 
-async function loginWithVerifiedEmail(email, name, claims = {}) {
-  const challenge = await json(await request("/api/auth/request-code", {
-    method: "POST",
-    body: JSON.stringify({ email, name, ...claims })
-  }));
-  if (!/^\d{6}$/.test(challenge.demoCode || "")) {
-    throw new Error("Local test mode did not return a random six-digit verification code.");
+function submit(path, body) {
+  return request(path, { method: "POST", body: JSON.stringify(body) });
+}
+
+async function verify(email, challenge, claims = {}) {
+  assert.match(challenge.demoCode, /^\d{6}$/);
+  return json(await submit("/api/auth/verify", { email, code: challenge.demoCode, ...claims }));
+}
+
+async function loginWithVerifiedEmail(email, name) {
+  return verify(email, await json(await submit("/api/auth/request-code", { email, name })));
+}
+
+function signup(email, type, name = "Test Member", claims = {}) {
+  return submit("/api/auth/request-code", { intent: "signup", email, name, type, ...claims });
+}
+
+async function expectMissingAdmin(email, type) {
+  const response = await signup(email, type);
+  assert.equal(response.status, 403);
+  const body = await response.json();
+  assert.match(body.error, /admin account/i);
+  assert.equal(body.demoCode, undefined);
+}
+
+async function checkMemberSignup() {
+  const onboard = body => submit("/api/organizations/onboard", body);
+  assert.equal((await onboard({ ...university, adminEmail: "other@coastal.example.edu" })).status, 403);
+  assert.equal((await onboard({ ...university, memberDomain: "unrelated.example.edu" })).status, 400);
+  await expectMissingAdmin("1234@unknown.example.edu", "University");
+  await expectMissingAdmin("staff@unknown.example.com", "Workplace");
+  await expectMissingAdmin("staff@acme.com", "Workplace");
+  await expectMissingAdmin("instructor@iqra.edu.pk", "University");
+  await expectMissingAdmin("student.123.isb@iqra.edu.pk", "University");
+  assert.equal((await signup("invalid..id@nu.edu.pk", "University")).status, 400);
+  assert.equal((await signup(ownerEmail, "University")).status, 403);
+  assert.equal((await onboard({
+    ...university, domain: "iqra.edu.pk", memberDomain: "", adminEmail: "instructor@iqra.edu.pk"
+  })).status, 403);
+
+  let campusAdmin;
+  for (const [org, email, wrongType] of [
+    [university, "123456@students.coastal.example.edu", "Workplace"],
+    [workplace, "staff-name@studio.example.com", "University"]
+  ]) {
+    const challenge = await json(await onboard(org));
+    await expectMissingAdmin(email, org.type);
+    const admin = await verify(org.adminEmail, challenge);
+    assert.equal(admin.user.role, "admin");
+    if (org === university) campusAdmin = admin;
+    else assert.notEqual(admin.user.organizationId, campusAdmin.user.organizationId);
+
+    const login = await submit("/api/auth/request-code", { email, name: "Test Member" });
+    assert.equal(login.status, 404);
+    assert.equal((await login.json()).demoCode, undefined);
+    assert.equal((await signup(email, wrongType)).status, 403);
+    const claims = { role: "admin", isOwner: true, organizationId: "org-nu" };
+    const invitation = await json(await signup(email.toUpperCase(), org.type, "Test Member", claims));
+    assert.equal(invitation.organization, org.name);
+    const member = await verify(email, invitation, claims);
+    assert.equal(member.user.organizationId, admin.user.organizationId);
+    assert.notEqual(member.user.role, "admin");
+    assert.equal(member.user.isOwner, false);
+    assert.equal((await request("/api/admin/identities", {}, member.token)).status, 403);
+    assert.equal((await request("/api/owner/accounts", {}, member.token)).status, 403);
+    assert.equal((await signup(email, org.type)).status, 409);
+    const returning = await loginWithVerifiedEmail(email);
+    assert.equal(returning.user.id, member.user.id);
+    const dashboard = await json(await request("/api/dashboard", {}, returning.token));
+    assert.equal(dashboard.organization.name, org.name);
+    assert.ok(dashboard.organization.domains.includes(email.split("@")[1]));
+    assert.equal(dashboard.posts.length, 0);
   }
-  return json(await request("/api/auth/verify", {
-    method: "POST",
-    body: JSON.stringify({ email, code: challenge.demoCode, ...claims })
-  }));
+  await expectMissingAdmin("123456@other.coastal.example.edu", "University");
+  return campusAdmin;
 }
 
 function checkPublicPost(post) {
@@ -94,7 +165,7 @@ async function run() {
       DATA_FILE: databasePath,
       NODE_ENV: "test",
       ALLOW_DEMO_AUTH: "true",
-      APPROVED_ADMIN_EMAILS: ` ${approvedAdminEmail.toUpperCase()}, ${approvedOnboardingEmail}, instructor@iqra.edu.pk `,
+      APPROVED_ADMIN_EMAILS: ` ${approvedAdminEmail.toUpperCase()}, ${university.adminEmail}, ${workplace.adminEmail}, instructor@iqra.edu.pk `,
       WORKSPACE_OWNER_EMAILS: `${ownerEmail}, instructor@iqra.edu.pk`
     },
     stdio: ["ignore", "pipe", "pipe"]
@@ -121,14 +192,6 @@ async function run() {
     });
     if (removedDemoLogin.status !== 404) throw new Error("The insecure demo-role login endpoint is still available.");
 
-    for (const [address, role] of [["instructor", "member"], ["student.123.isb", "student"]]) {
-      const login = await loginWithVerifiedEmail(`${address}@iqra.edu.pk`, "Administrator", { role: "admin", isOwner: true });
-      assert.equal(login.user.role, role);
-      assert.equal(login.user.isOwner, false);
-      assert.equal((await request("/api/admin/identities", {}, login.token)).status, 403);
-      assert.equal((await request("/api/owner/accounts", {}, login.token)).status, 403);
-    }
-
     const studentLogin = await loginWithVerifiedEmail("sana.malik@nu.edu.pk", "Sana Malik");
     const studentToken = studentLogin.token;
 
@@ -138,7 +201,8 @@ async function run() {
     }
     if ("subscription" in dashboard) throw new Error("Legacy subscription data is still exposed by the dashboard.");
 
-    const sameDomainLogin = await loginWithVerifiedEmail("not.an.admin@nu.edu.pk", "Dr. Samina Qureshi");
+    const newEmail = "not.an.admin@nu.edu.pk";
+    const sameDomainLogin = await verify(newEmail, await json(await signup(newEmail, "University", "Dr. Samina Qureshi")));
     if (sameDomainLogin.user.role !== "student") {
       throw new Error("A matching institutional domain incorrectly granted administrator access.");
     }
@@ -283,40 +347,14 @@ async function run() {
     }, adminToken);
     if (removedSubscription.status !== 404) throw new Error("The removed subscription endpoint is still available.");
 
-    const invalidOnboarding = await request("/api/organizations/onboard", {
-      method: "POST",
-      body: JSON.stringify({
-        name: "Unauthorized University",
-        shortName: "UU",
-        domain: "iqra-test.edu.pk",
-        adminName: "Unapproved Admin",
-        adminEmail: "other@iqra-test.edu.pk",
-        type: "University"
-      })
-    });
-    if (invalidOnboarding.status !== 403) throw new Error("Workspace onboarding accepted a different email from the approved domain.");
-
-    const customWorkspace = await json(await request("/api/organizations/onboard", {
-      method: "POST",
-      body: JSON.stringify({
-        name: "Iqra Test University",
-        shortName: "ITU",
-        domain: "iqra-test.edu.pk",
-        adminName: "Test Director",
-        adminEmail: approvedOnboardingEmail,
-        type: "University"
-      })
+    const customLogin = await checkMemberSignup();
+    const ownerChallenge = await json(await submit("/api/organizations/onboard", {
+      name: "Different Name", shortName: "DN", type: "University", domain: "nu.edu.pk",
+      adminName: "Workspace Owner", adminEmail: ownerEmail
     }));
-    const customLogin = await json(await request("/api/auth/verify", {
-      method: "POST",
-      body: JSON.stringify({ email: approvedOnboardingEmail, code: customWorkspace.demoCode })
-    }));
-    const customDashboard = await json(await request("/api/dashboard", {}, customLogin.token));
-    if (customDashboard.organization.name !== "Iqra Test University" || customDashboard.organization.domains[0] !== "iqra-test.edu.pk" || customDashboard.user.role !== "admin") {
-      throw new Error("Custom institution-domain onboarding failed.");
-    }
-
-    const ownerLogin = await loginWithVerifiedEmail(ownerEmail, "Workspace Owner");
+    const ownerLogin = await verify(ownerEmail, ownerChallenge);
+    const ownerDashboard = await json(await request("/api/dashboard", {}, ownerLogin.token));
+    assert.deepEqual(ownerDashboard.organization, dashboard.organization);
     if (!ownerLogin.user.isOwner || ownerLogin.user.role !== "admin") {
       throw new Error("The approved owner does not have owner and administrator permissions.");
     }
@@ -382,7 +420,9 @@ async function run() {
 
     console.log("✓ Server health and the static logo are available");
     console.log("✓ Demo role-switch login is unavailable");
-    console.log("✓ Iqra staff and students receive member or student access regardless of claimed privileges");
+    console.log("✓ Member signup requires an active admin, including on seeded and pending workspaces");
+    console.log("✓ University and workplace accounts match exact domains, including registered student subdomains");
+    console.log("✓ Login cannot create accounts and duplicate signups are rejected");
     console.log("✓ Endorsements count once per account across concurrent requests and sessions");
     console.log("✓ Signing out revokes only the selected session");
     console.log("✓ My Activity distinguishes personal threads and complaints without exposing account IDs");

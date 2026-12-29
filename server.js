@@ -393,15 +393,19 @@ function readJson(req) {
   });
 }
 
+function isAdminEmail(organization, email) {
+  // Never trust a stored legacy role, the submitted name, or the format of an ID for admin access.
+  if (!organization?.domains.includes(emailDomain(email))) return false;
+  return organization.domains.includes(IQRA_DOMAIN)
+    ? crypto.createHash("sha256").update(email).digest("hex") === IQRA_ADMIN_EMAIL_SHA256
+    : approvedAdminEmails.has(email) || workspaceOwnerEmails.has(email);
+}
+
 function publicUser(user) {
   const email = normalizeEmail(user.email);
   const organization = getOrganization(user);
-  const domain = emailDomain(email);
   const isIqra = organization?.domains.includes(IQRA_DOMAIN);
-  // Never trust a stored legacy role, the submitted name, or the format of an ID for admin access.
-  const isAdmin = organization?.domains.includes(domain) && (isIqra
-    ? crypto.createHash("sha256").update(email).digest("hex") === IQRA_ADMIN_EMAIL_SHA256
-    : approvedAdminEmails.has(email) || workspaceOwnerEmails.has(email));
+  const isAdmin = isAdminEmail(organization, email);
   const memberRole = isIqra && !email.split("@")[0].includes(".") ? "member" : "student";
   return {
     id: user.id,
@@ -482,12 +486,33 @@ function findUserByEmail(organizationId, email) {
   return database.users.find(user => user.organizationId === organizationId && normalizeEmail(user.email) === email);
 }
 
+function memberSignupError(organization, type, email) {
+  const { database } = requestState.getStore();
+  const label = type === "Workplace" ? "workplace" : "university";
+  if (organization && organization.type !== type) {
+    return { status: 403, error: `This email belongs to a different organization type. Select ${organization.type}.` };
+  }
+  const hasAdmin = organization && database.users.some(account =>
+    account.organizationId === organization.id && !account.disabledAt
+    && isAdminEmail(organization, normalizeEmail(account.email)));
+  if (!hasAdmin) {
+    return { status: 403, error: `No admin account has been set up for this ${label} yet. Ask your administrator to complete Admin sign up first.` };
+  }
+  if (findUserByEmail(organization.id, email)) {
+    return { status: 409, error: "This email already has an account. Use Log in." };
+  }
+  if (isAdminEmail(organization, email)) {
+    return { status: 403, error: "Use Admin sign up for this administrator email." };
+  }
+  return null;
+}
+
 function normalizeEmail(value) {
   return String(value || "").trim().toLowerCase();
 }
 
 function emailDomain(email) {
-  const match = email.match(/^[^\s@,;<>"\\]+@([a-z0-9.-]+)$/);
+  const match = email.match(/^[^\s@,;<>"\\.]+(?:\.[^\s@,;<>"\\.]+)*@([a-z0-9.-]+)$/);
   return match?.[1] || "";
 }
 
@@ -663,6 +688,7 @@ async function handleApi(req, res, url) {
     const name = String(body.name || "").trim();
     const shortName = String(body.shortName || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 5);
     const domain = normalizeDomain(body.domain);
+    const memberDomain = normalizeDomain(body.memberDomain);
     const adminName = String(body.adminName || "").trim();
     const adminEmail = normalizeEmail(body.adminEmail);
     const adminEmailDomain = emailDomain(adminEmail);
@@ -671,56 +697,75 @@ async function handleApi(req, res, url) {
       return sendJson(res, 400, { error: "Enter the institution name, short code, administrator name, and official email." });
     }
     if (!isValidDomain(domain)) {
-      return sendJson(res, 400, { error: "Enter a valid official domain, for example iqra.edu.pk." });
+      return sendJson(res, 400, { error: "Enter the official email domain, such as university.edu." });
     }
     if (adminEmailDomain !== domain) {
       return sendJson(res, 400, { error: `The administrator email must end in @${domain}. Any format before @ is allowed.` });
     }
-    if (database.organizations.some(org => org.domains.includes(domain))) {
-      return sendJson(res, 409, { error: "This domain already has an UNIFY workspace. Use Log in to enter it." });
+    if (memberDomain && memberDomain !== domain && (!isValidDomain(memberDomain) || !memberDomain.endsWith(`.${domain}`))) {
+      return sendJson(res, 400, { error: `Use a subdomain of ${domain} for members, or leave it blank.` });
     }
-    if (!approvedAdminEmails.has(adminEmail) && !workspaceOwnerEmails.has(adminEmail)) {
-      return sendJson(res, 403, { error: "Use an administrator email approved by your institution and added by the UNIFY operator." });
-    }
-    const organization = {
+    const existing = matchOrganizationByEmail(adminEmail);
+    const organization = existing || {
       id: `org-${crypto.randomUUID()}`,
       name,
       shortName,
       type,
-      domains: [domain],
+      domains: memberDomain && memberDomain !== domain ? [domain, memberDomain] : [domain],
       accent: type === "University" ? "#2563EB" : "#0D9488"
     };
+    if (!isAdminEmail(organization, adminEmail)) {
+      return sendJson(res, 403, { error: "Use an administrator email approved by your institution and added by the UNIFY operator." });
+    }
+    if (existing && findUserByEmail(existing.id, adminEmail)) {
+      return sendJson(res, 409, { error: "This administrator account already exists. Use Log in." });
+    }
+    if (existing && (existing.type !== type || existing.domains[0] !== domain
+      || (memberDomain && !existing.domains.includes(memberDomain)))) {
+      return sendJson(res, 409, { error: "Use the registered workspace type and email domains for this administrator." });
+    }
+    if (!existing && memberDomain && database.organizations.some(org => org.domains.includes(memberDomain))) {
+      return sendJson(res, 409, { error: "This member email domain already belongs to another workspace." });
+    }
     let delivery;
     try {
       delivery = await createAndSendVerification(adminEmail, {
+        intent: "admin",
         name: adminName,
         organizationId: organization.id,
-        newOrganization: organization
+        newOrganization: existing ? undefined : organization
       });
     } catch (error) {
       return sendJson(res, error.status || 503, { error: error.message });
     }
     return sendJson(res, 200, {
-      message: `Workspace reserved for ${name}. Verification code sent to ${adminEmail}.`,
+      message: `Verify your administrator email for ${organization.name}. Check your inbox for a code.`,
       ...delivery,
-      organization: name,
+      organization: organization.name,
       domain: `@${domain}`
     });
   }
 
   if (req.method === "POST" && url.pathname === "/api/auth/request-code") {
     const body = await readJson(req);
+    const intent = body.intent ?? "login";
     const email = normalizeEmail(body.email);
     const name = String(body.name || "").trim();
     const organization = matchOrganizationByEmail(email);
-    if (!name || !emailDomain(email)) {
-      return sendJson(res, 400, { error: "Enter your name and organization email." });
+    if (!["login", "signup"].includes(intent) || !isValidDomain(emailDomain(email))) {
+      return sendJson(res, 400, { error: "Enter a valid university or workplace email." });
     }
-    if (!organization) {
-      return sendJson(res, 403, { error: "This email domain is not connected to a verified organization." });
+    if (intent === "signup") {
+      if (!name || !["University", "Workplace"].includes(body.type)) {
+        return sendJson(res, 400, { error: "Enter your name and choose University or Workplace." });
+      }
+      const issue = memberSignupError(organization, body.type, email);
+      if (issue) return sendJson(res, issue.status, { error: issue.error });
+    } else if (!organization || !findUserByEmail(organization.id, email)) {
+      return sendJson(res, 404, { error: "No account found. Choose Member sign up or Admin sign up to get started." });
     }
     const confirmation = {
-      message: "If this address can sign in, check its inbox for a verification code.",
+      message: "Check your inbox for a verification code.",
       organization: organization.name
     };
     if (findUserByEmail(organization.id, email)?.disabledAt) {
@@ -729,6 +774,8 @@ async function handleApi(req, res, url) {
     let delivery;
     try {
       delivery = await createAndSendVerification(email, {
+        intent,
+        type: organization.type,
         name,
         organizationId: organization.id
       });
@@ -756,17 +803,31 @@ async function handleApi(req, res, url) {
       return sendJson(res, 400, { error: "The verification code is incorrect or expired." });
     }
     pendingVerifications.delete(email);
-    if (pending.newOrganization && matchOrganizationByEmail(email)) {
-      return sendJson(res, 409, { error: "This domain now has an UNIFY workspace. Use Log in to enter it." });
-    }
     let user = findUserByEmail(pending.organizationId, email);
     if (user?.disabledAt) {
       return sendJson(res, 400, { error: "The verification code is incorrect or expired." });
     }
-    if (!user) {
-      if (pending.newOrganization) {
-        database.organizations.push(pending.newOrganization);
+    // Recheck the server-side challenge before creating an account. Never accept a role or workspace from the verification form.
+    const organization = pending.newOrganization || matchOrganizationByEmail(email);
+    if (!organization || organization.id !== pending.organizationId) {
+      return sendJson(res, 409, { error: "This workspace has changed. Request a new code." });
+    }
+    if (pending.intent === "signup") {
+      const issue = memberSignupError(organization, pending.type, email);
+      if (issue) return sendJson(res, issue.status, { error: issue.error });
+    } else if (pending.intent === "admin") {
+      if (!isAdminEmail(organization, email)) {
+        return sendJson(res, 403, { error: "This administrator email is no longer approved." });
       }
+      if (pending.newOrganization && database.organizations.some(org =>
+        org.domains.some(domain => organization.domains.includes(domain)))) {
+        return sendJson(res, 409, { error: "This email domain now belongs to an existing workspace. Start again." });
+      }
+    } else if (!user) {
+      return sendJson(res, 400, { error: "Choose the appropriate sign up option and request a new code." });
+    }
+    if (!user) {
+      if (pending.newOrganization) database.organizations.push(organization);
       user = {
         id: crypto.randomUUID(),
         name: pending.name,

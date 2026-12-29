@@ -35,13 +35,14 @@ async function run() {
   let saved;
   let version = 0;
   let code;
+  let expectedRecipient = email;
   let conflictOnNextWrite = false;
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async (input, options = {}) => {
     const url = new URL(input);
     if (url.hostname === "api.resend.com") {
       const message = JSON.parse(options.body);
-      assert.deepEqual(message.to, [email]);
+      assert.deepEqual(message.to, [expectedRecipient]);
       code = message.text.match(/\b\d{6}\b/)?.[0];
       return Response.json({ id: "test-message" });
     }
@@ -115,6 +116,37 @@ async function run() {
     assert.equal(post.endorsed, true);
     assert.equal(post.upvotes, 1);
     assert.ok(!("endorsedBy" in post));
+
+    const signup = { intent: "signup", type: "University", email: "student.42@restore.example.edu", name: "Test Member", role: "admin" };
+    expectedRecipient = signup.email;
+    const requestMemberCode = async () => {
+      code = undefined;
+      assert.equal((await request("/api/auth/request-code", signup)).status, 200);
+      assert.match(code, /^\d{6}$/);
+    };
+    const setAdminDisabled = disabled => {
+      const snapshot = JSON.parse(saved);
+      snapshot.database.users.find(account => account.id === user.id).disabledAt = disabled ? new Date().toISOString() : null;
+      saved = JSON.stringify(snapshot);
+      version += 1;
+    };
+    const verifyMember = () => request("/api/auth/verify", { email: signup.email, code, role: "admin" });
+    await requestMemberCode();
+    setAdminDisabled(true);
+    const denied = await verifyMember();
+    assert.equal(denied.status, 403);
+    assert.match((await denied.json()).error, /no admin account/i);
+    assert.ok(!JSON.parse(saved).database.users.some(account => account.email === signup.email));
+
+    setAdminDisabled(false);
+    await requestMemberCode();
+    const registered = await verifyMember();
+    assert.equal(registered.status, 200);
+    const member = await registered.json();
+    assert.equal(member.user.organizationId, organization.id);
+    assert.equal(member.user.role, "student");
+    assert.equal((await request("/api/admin/identities", undefined, member.token)).status, 403);
+    console.log("✓ Member signup rechecks the restored workspace's active admin before creating an account");
     console.log("✓ Netlify retains endorsements and ignores repeat votes without rewriting the workspace");
     console.log("✓ Netlify restores the workspace and shares OTPs and sessions across requests");
     console.log("✓ Conflicting writes cannot overwrite the saved workspace");
